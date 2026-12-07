@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: 代码风格检查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # 版本要和 CONTRIBUTING.md 里的一致
+      - name: 安装检查工具
+        run: python3 -m pip install ruff==0.17.6 black==26.12.0 clang-format==23.1.5
+
+      - name: ruff
+        run: ruff check qnx_backtrace qmd qnx_ftrace tests
+
+      - name: black
+        run: black --check qnx_backtrace qmd qnx_ftrace tests
+
+      - name: clang-format
+        run: clang-format --dry-run --Werror qnx_backtrace/qbt.c qmd/qmd.c tests/qmd/*.c tests/qmd/*.cpp
+
+      - name: shellcheck
+        run: shellcheck tests/*/*.sh
+
+  test:
+    name: 单元测试
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.10', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # 单元测试只用标准库, 不需要安装依赖
+      - name: qbt_symbolize
+        run: python3 -B -m unittest discover -s tests/qnx_backtrace -p 'test_*.py'
+
+      - name: qnx_ftrace
+        run: python3 -B -m unittest discover -s tests/qnx_ftrace -p 'test_*.py'

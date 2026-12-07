@@ -1,0 +1,232 @@
+=== pid 143372 (/system/bin/io-sock) threads: 39 time: 2026-11-19 13:42:22.239 
+# map 0 /system/bin/io-sock vaddr=0x1b55a56000 reloc=0x1b55a56000 buildid=7a3ed66c9ed9201625da583338c2b2cb
+# map 1 /proc/boot/ldqnx-64.so.2 vaddr=0x504b17a000 reloc=0x504b17a000 buildid=954c298384c58b325cbcc335e99ffbf7
+# map 2 /proc/boot/libslog2.so.1 vaddr=0x504b1b7000 reloc=0x504b1b7000 buildid=f36fbf5caf8f46479301d0c2bb73662c
+# map 3 /proc/boot/libsecpol.so.1 vaddr=0x504b1be000 reloc=0x504b1be000 buildid=69474bfad768d55c46d99a02ac57a7d7
+# map 4 /proc/boot/libz.so.2 vaddr=0x504b1c5000 reloc=0x504b1c5000 buildid=e6486c70dee28e5213220252c62c9eb2
+# map 5 /proc/boot/libc.so.6 vaddr=0x504b1e0000 reloc=0x504b1e0000 buildid=f79625dd70508ec4039957b4780b9528
+# map 6 /proc/boot/libgcc_s.so.1 vaddr=0x504b293000 reloc=0x504b293000 buildid=20ebe8c13ae85824053da46cc1e336ff
+# map 7 /system/lib/dll/mods-phy.so vaddr=0x504b2a8000 reloc=0x504b2a8000 buildid=4bc34b89261fd1297e9581bc123b6665
+# map 8 /system/lib/dll/mods-pci.so vaddr=0x504b2ca000 reloc=0x504b2ca000 buildid=642fa543a60919f3dbcf47a1684ff90d
+# map 9 /proc/boot/libpci.so.3.0 vaddr=0x504b2ee000 reloc=0x504b2ee000 buildid=d2535322659f1c2acb0023598db8119b
+# map 10 /system/lib/dll/mods-usb.so vaddr=0x504b316000 reloc=0x504b316000 buildid=3bf5dac4b6a57dbb0702bb62335c753b
+# map 11 /system/lib/libusbdci.so.2 vaddr=0x504b336000 reloc=0x504b336000 buildid=29f2d8fe5a7c5f26afb3941651d7ecd6
+# map 12 /system/lib/dll/mods-fdt.so vaddr=0x504b346000 reloc=0x504b346000 buildid=b406943a59955f642d5b59cf98b603ad
+# map 13 /system/lib/libfdt.so.1 vaddr=0x504b368000 reloc=0x504b368000 buildid=e75a585e60dde3eb333cbcf86054f5c3
+# map 14 /system/lib/dll/devs-vtnet_mmio.so vaddr=0x504b373000 reloc=0x504b373000 buildid=b292f7667b3181ee22307e95fea0dc75
+--- tid 1 "" NANOSLEEP prio 21
+  #0  0x000000504b2302d8 libc.so.6+0x502d8 (map 5)
+  #1  0x0000001b55afa25c io-sock+0xa425c (map 0)
+  #2  0x0000001b55afa7ec io-sock+0xa47ec (map 0)
+--- tid 2 "" NANOSLEEP prio 21
+  #0  0x000000504b2302d8 libc.so.6+0x502d8 (map 5)
+  #1  0x000000504b20b878 libc.so.6+0x2b878 (map 5)
+  #2  0x0000001b55d05ef4 io-sock+0x2afef4 (map 0)
+  #3  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #4  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 3 "" WAITCTX prio 21
+  #0  0x000000504b230420 libc.so.6+0x50420 (map 5)
+  #1  0x0000001b55db3b9c io-sock+0x35db9c (map 0)
+  #2  0x0000001b55db4028 io-sock+0x35e028 (map 0)
+  #3  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #4  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 4 "" WAITCTX prio 21
+  #0  0x000000504b230420 libc.so.6+0x50420 (map 5)
+  #1  0x0000001b55db3b9c io-sock+0x35db9c (map 0)
+  #2  0x0000001b55db4028 io-sock+0x35e028 (map 0)
+  #3  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #4  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 5 "" WAITCTX prio 21
+  #0  0x000000504b230420 libc.so.6+0x50420 (map 5)
+  #1  0x0000001b55dc1ea0 io-sock+0x36bea0 (map 0)
+  #2  0x0000001b55dc2524 io-sock+0x36c524 (map 0)
+  #3  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #4  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 6 "" WAITCTX prio 21
+  #0  0x000000504b230420 libc.so.6+0x50420 (map 5)
+  #1  0x0000001b55dc1ea0 io-sock+0x36bea0 (map 0)
+  #2  0x0000001b55dc2524 io-sock+0x36c524 (map 0)
+  #3  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #4  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 7 "" WAITCTX prio 21
+  #0  0x000000504b230420 libc.so.6+0x50420 (map 5)
+  #1  0x0000001b55dc1ea0 io-sock+0x36bea0 (map 0)
+  #2  0x0000001b55dc2524 io-sock+0x36c524 (map 0)
+  #3  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #4  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 8 "" WAITCTX prio 21
+  #0  0x000000504b230420 libc.so.6+0x50420 (map 5)
+  #1  0x0000001b55dc1ea0 io-sock+0x36bea0 (map 0)
+  #2  0x0000001b55dc2524 io-sock+0x36c524 (map 0)
+  #3  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #4  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 9 "" WAITCTX prio 21
+  #0  0x000000504b230420 libc.so.6+0x50420 (map 5)
+  #1  0x0000001b55dc1ea0 io-sock+0x36bea0 (map 0)
+  #2  0x0000001b55dc2524 io-sock+0x36c524 (map 0)
+  #3  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #4  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 10 "" WAITCTX prio 21
+  #0  0x000000504b230420 libc.so.6+0x50420 (map 5)
+  #1  0x0000001b55dc1ea0 io-sock+0x36bea0 (map 0)
+  #2  0x0000001b55dc2524 io-sock+0x36c524 (map 0)
+  #3  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #4  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 11 "" WAITCTX prio 21
+  #0  0x000000504b230420 libc.so.6+0x50420 (map 5)
+  #1  0x0000001b55dc1ea0 io-sock+0x36bea0 (map 0)
+  #2  0x0000001b55dc2524 io-sock+0x36c524 (map 0)
+  #3  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #4  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 12 "" REPLY prio 21
+  #0  0x000000504b22fdec libc.so.6+0x4fdec (map 5)
+  #1  0x0000001b55c2f1c4 io-sock+0x1d91c4 (map 0)
+  #2  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #3  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 13 "" REPLY prio 21
+  #0  0x000000504b22fdec libc.so.6+0x4fdec (map 5)
+  #1  0x0000001b55c2f1c4 io-sock+0x1d91c4 (map 0)
+  #2  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #3  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 14 "" REPLY prio 21
+  #0  0x000000504b22fdec libc.so.6+0x4fdec (map 5)
+  #1  0x0000001b55c2f1c4 io-sock+0x1d91c4 (map 0)
+  #2  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #3  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 15 "" REPLY prio 21
+  #0  0x000000504b22fdec libc.so.6+0x4fdec (map 5)
+  #1  0x0000001b55d0dcc0 io-sock+0x2b7cc0 (map 0)
+  #2  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #3  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 16 "" REPLY prio 21
+  #0  0x000000504b22fdec libc.so.6+0x4fdec (map 5)
+  #1  0x0000001b55d0dcc0 io-sock+0x2b7cc0 (map 0)
+  #2  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #3  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 17 "" WAITCTX prio 21
+  #0  0x000000504b230420 libc.so.6+0x50420 (map 5)
+  #1  0x0000001b55dc1ea0 io-sock+0x36bea0 (map 0)
+  #2  0x0000001b55dc2524 io-sock+0x36c524 (map 0)
+  #3  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #4  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 18 "" WAITCTX prio 21
+  #0  0x000000504b230420 libc.so.6+0x50420 (map 5)
+  #1  0x0000001b55dc1ea0 io-sock+0x36bea0 (map 0)
+  #2  0x0000001b55dc2524 io-sock+0x36c524 (map 0)
+  #3  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #4  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 19 "" JOIN prio 21
+  #0  0x000000504b23034c libc.so.6+0x5034c (map 5)
+  #1  0x000000504b214f7c libc.so.6+0x34f7c (map 5)
+  #2  0x0000001b55dbfbec io-sock+0x369bec (map 0)
+  #3  0x0000001b55c4486c io-sock+0x1ee86c (map 0)
+  #4  0x0000001b55d2faf0 io-sock+0x2d9af0 (map 0)
+  #5  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #6  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 20 "" JOIN prio 21
+  #0  0x000000504b23034c libc.so.6+0x5034c (map 5)
+  #1  0x000000504b214f7c libc.so.6+0x34f7c (map 5)
+  #2  0x0000001b55dbfbec io-sock+0x369bec (map 0)
+  #3  0x0000001b55dc051c io-sock+0x36a51c (map 0)
+  #4  0x0000001b55c44794 io-sock+0x1ee794 (map 0)
+  #5  0x0000001b55cbcbe4 io-sock+0x266be4 (map 0)
+  #6  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #7  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 21 "" REPLY prio 21
+  #0  0x000000504b22fdec libc.so.6+0x4fdec (map 5)
+  #1  0x0000001b55c2f1c4 io-sock+0x1d91c4 (map 0)
+  #2  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #3  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 22 "" REPLY prio 21
+  #0  0x000000504b22fdec libc.so.6+0x4fdec (map 5)
+  #1  0x0000001b55c2f1c4 io-sock+0x1d91c4 (map 0)
+  #2  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #3  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 23 "" JOIN prio 21
+  #0  0x000000504b23034c libc.so.6+0x5034c (map 5)
+  #1  0x000000504b214f7c libc.so.6+0x34f7c (map 5)
+  #2  0x0000001b55dbfbec io-sock+0x369bec (map 0)
+  #3  0x0000001b55dc051c io-sock+0x36a51c (map 0)
+  #4  0x0000001b55c44794 io-sock+0x1ee794 (map 0)
+  #5  0x0000001b55e17428 io-sock+0x3c1428 (map 0)
+  #6  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #7  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 24 "" REPLY prio 21
+  #0  0x000000504b22fdec libc.so.6+0x4fdec (map 5)
+  #1  0x0000001b55c316e0 io-sock+0x1db6e0 (map 0)
+  #2  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #3  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 25 "" REPLY prio 21
+  #0  0x000000504b22fdd8 libc.so.6+0x4fdd8 (map 5)
+  #1  0x0000001b55d13f9c io-sock+0x2bdf9c (map 0)
+  #2  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 26 "" REPLY prio 21
+  #0  0x000000504b226ce0 libc.so.6+0x46ce0 (map 5)
+  #1  0x0000001b55d13fbc io-sock+0x2bdfbc (map 0)
+  #2  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 27 "" REPLY prio 21
+  #0  0x000000504b22fdec libc.so.6+0x4fdec (map 5)
+  #1  0x0000001b55d13d74 io-sock+0x2bdd74 (map 0)
+  #2  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 28 "" REPLY prio 21
+  #0  0x000000504b22fdd8 libc.so.6+0x4fdd8 (map 5)
+  #1  0x0000001b55d13f9c io-sock+0x2bdf9c (map 0)
+  #2  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 29 "" REPLY prio 21
+  #0  0x000000504b22fdec libc.so.6+0x4fdec (map 5)
+  #1  0x0000001b55d13d74 io-sock+0x2bdd74 (map 0)
+  #2  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 30 "" WAITCTX prio 21
+  #0  0x000000504b230420 libc.so.6+0x50420 (map 5)
+  #1  0x0000001b55db3b9c io-sock+0x35db9c (map 0)
+  #2  0x0000001b55db4028 io-sock+0x35e028 (map 0)
+  #3  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #4  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 31 "" WAITCTX prio 21
+  #0  0x000000504b230420 libc.so.6+0x50420 (map 5)
+  #1  0x0000001b55db3b9c io-sock+0x35db9c (map 0)
+  #2  0x0000001b55db4028 io-sock+0x35e028 (map 0)
+  #3  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #4  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 32 "" WAITCTX prio 21
+  #0  0x000000504b230420 libc.so.6+0x50420 (map 5)
+  #1  0x0000001b55db3b9c io-sock+0x35db9c (map 0)
+  #2  0x0000001b55db4028 io-sock+0x35e028 (map 0)
+  #3  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #4  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 33 "" WAITCTX prio 21
+  #0  0x000000504b230420 libc.so.6+0x50420 (map 5)
+  #1  0x0000001b55dc1ea0 io-sock+0x36bea0 (map 0)
+  #2  0x0000001b55dc2524 io-sock+0x36c524 (map 0)
+  #3  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #4  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 34 "" REPLY prio 21
+  #0  0x000000504b22fdd8 libc.so.6+0x4fdd8 (map 5)
+  #1  0x0000001b55d13f9c io-sock+0x2bdf9c (map 0)
+  #2  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 35 "" SEM prio 21
+  #0  0x000000504b2300d0 libc.so.6+0x500d0 (map 5)
+  #1  0x0000001b55d0bcc4 io-sock+0x2b5cc4 (map 0)
+  #2  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #3  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 36 "" WAITCTX prio 21
+  #0  0x000000504b230420 libc.so.6+0x50420 (map 5)
+  #1  0x0000001b55dc1ea0 io-sock+0x36bea0 (map 0)
+  #2  0x0000001b55dc2524 io-sock+0x36c524 (map 0)
+  #3  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #4  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 37 "" WAITCTX prio 21
+  #0  0x000000504b230420 libc.so.6+0x50420 (map 5)
+  #1  0x0000001b55dc1ea0 io-sock+0x36bea0 (map 0)
+  #2  0x0000001b55dc2524 io-sock+0x36c524 (map 0)
+  #3  0x0000001b55c3802c io-sock+0x1e202c (map 0)
+  #4  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 38 "" REPLY prio 21
+  #0  0x000000504b22fdd8 libc.so.6+0x4fdd8 (map 5)
+  #1  0x0000001b55d13f9c io-sock+0x2bdf9c (map 0)
+  #2  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+--- tid 39 "" REPLY prio 21
+  #0  0x000000504b22fdd8 libc.so.6+0x4fdd8 (map 5)
+  #1  0x0000001b55d13f9c io-sock+0x2bdf9c (map 0)
+  #2  0x000000504b216a00 libc.so.6+0x36a00 (map 5)
+

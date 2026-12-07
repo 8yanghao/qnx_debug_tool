@@ -1,0 +1,43 @@
+# 更新记录
+
+本文件记录 qnx_debug_tool 各版本的变化，格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
+版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
+
+## [1.0.0] - 2026-12-08
+
+初始版本。
+
+### qbt（`qnx_backtrace/`）
+
+- 抓取 QNX 上任意进程所有线程的调用栈（libbacktrace `BT_PROCESS` 模式），
+  输出 `模块+偏移` 和带 BuildID 的内存映射表。
+- `-c` 冻结快照（SIGSTOP → 回溯 → SIGCONT），`-f` 在 target 上直接打印函数名，
+  另有按进程名 / tid 过滤、只看内存映射、定时采样。
+- `qbt_symbolize.py`：在 host 上把 qbt 输出解析成 `函数+偏移`，target 上的 ELF 可以是
+  strip 过的；按模块名和 BuildID 在 SDK 中自动查找 ELF，C++ 名字用 `c++filt` 还原。
+
+### qmd（`qmd/`）
+
+- LD_PRELOAD 预加载 `libqmd.so`，拦截 malloc 家族，记录每笔分配的大小、线程和分配点调用栈。
+- 进程退出时（atexit）或收到 `SIGUSR2` 时输出泄漏报告到 `/tmp/qmd.<pid>.txt`。
+- `qbt_symbolize.py --leaks` 按分配点聚合泄漏（次数、字节数、样例调用栈）。
+
+### qnx_ftrace（`qnx_ftrace/`）
+
+- 解析 `tracelogger` 抓取的内核 trace（`.kev`），输出 ftrace 风格的 `sched_switch` 调度报告。
+- 支持 `--cpu`、`--pid`、`--tid`、`--last`、`--wakeup` 过滤和输出参数。
+
+### 测试（`tests/`）
+
+- `qbt_symbolize.py` 的 17 个单元测试，`qnx_ftrace.py` 的 15 个单元测试。
+- qbt 集成测试：未 strip / strip 的 C++ 测试程序各抓取并校验调用链，共 4 个用例。
+- qmd 信号触发测试：循环泄漏的测试程序连发 3 次 `SIGUSR2`，校验每份报告。
+- C / C++ 测试程序 `qmd_test`、`qmd_test_cxx`、`bt_self_test`。
+
+### 工程
+
+- 顶层 `Makefile`：编译、部署、测试、代码风格检查的统一入口。
+- 代码风格配置：`.clang-format`、`.editorconfig`、`pyproject.toml`（black、ruff）。
+- GitHub Actions CI：代码风格检查和 host 上的单元测试。
+
+[1.0.0]: https://github.com/8yanghao/qnx_debug_tool/releases/tag/v1.0.0
