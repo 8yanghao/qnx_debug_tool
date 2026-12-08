@@ -73,16 +73,17 @@ make test
 
 其他约定：
 
-- 测试代码放在 `tests/` 下对应的工具目录里，工具目录只放工具本身的源码和文档。
+- 测试代码放在 `tests/` 下对应的工具目录里，工具目录只放工具本身的源码。
 - 编译产物不提交（已在 `.gitignore` 里），C / C++ 的构建产物统一放在各自的目录或
   `tests/build/`。
-- 修改了使用方法或行为时，同步更新对应工具的 `README.md`；版本号变化时更新
+- 修改了使用方法或行为时，同步更新 `docs/` 里对应的文档；版本号变化时更新
   `CHANGELOG.md`。
 
 ## 目录说明
 
-- `qnx_backtrace/`、`qmd/`、`qnx_ftrace/`：工具的源码和文档。
-- `tests/`：测试程序、集成测试脚本和单元测试，见 [`tests/README.md`](tests/README.md)。
+- `qnx_backtrace/`、`qmd/`、`qnx_ftrace/`：各工具的源码。
+- `tests/`：测试程序、集成测试脚本和单元测试，见 [`docs/testing.md`](docs/testing.md)。
+- `docs/`：各工具的架构、使用说明和测试说明，见 [`docs/README.md`](docs/README.md)。
 - `mk/qnx.mk`：各 Makefile 的公共部分（工具链、部署命令）。
 - `.github/workflows/ci.yml`：CI，只运行 host 上的代码风格检查和单元测试。
 

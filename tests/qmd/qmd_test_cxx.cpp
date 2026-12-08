@@ -13,7 +13,7 @@
 //       跑一遍上面的测试后停在固定的调用链里 (main -> hold_outer -> hold_middle
 //       -> hold_inner), 不再分配, 一直运行到被 kill。用作 qbt 回溯工具的测试目标。
 //
-// 编译时不要加 -fomit-frame-pointer, 否则调用栈会提前截断 (见 README 2.4)。
+// 编译时不要加 -fomit-frame-pointer, 否则调用栈会提前截断 (见 docs/qmd.md 2.4 节)。
 #include <cstdio>
 #include <cstdlib>
 #include <memory>

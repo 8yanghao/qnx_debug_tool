@@ -4,6 +4,9 @@
 trace-cmd 风格的 **sched_switch 调度报告**：按 CPU 记录"哪个进程/线程何时
 在哪个核心上运行、因何让出 CPU"。
 
+源码在 `qnx_ftrace/`（`qnx_ftrace.py`，在 host 上运行），单元测试见
+[testing.md](testing.md)。本文的 host 侧命令都在项目根目录执行。
+
 ## 原理（QNX → ftrace 事件映射）
 
 | ftrace 概念 | QNX 对应 |
@@ -20,17 +23,20 @@ trace-cmd 风格的 **sched_switch 调度报告**：按 CPU 记录"哪个进程/
 # 1. target 上抓取（必须 -w wide 模式：fast 模式不带 prio/policy，且名字事件无字符串）
 ssh root@<target-ip> "tracelogger -w -s 3 -f /tmp/sched.kev"
 
-# 2. 拉回 host
+# 2. 拉回 host (在项目根目录执行)
 scp root@<target-ip>:/tmp/sched.kev .
 
 # 3. 生成 ftrace 风格报告
-python3 qnx_ftrace.py sched.kev                 # 输出到 stdout
-python3 qnx_ftrace.py sched.kev -o sched.txt    # 写文件
-python3 qnx_ftrace.py sched.kev --cpu 1         # 只看 CPU1
-python3 qnx_ftrace.py sched.kev --pid 143372    # 只看某进程参与的切换
-python3 qnx_ftrace.py sched.kev --tid 16        # 只看某线程
-python3 qnx_ftrace.py sched.kev --last 1        # 只看最后 1 秒
-python3 qnx_ftrace.py sched.kev --wakeup        # 附带 sched_wakeup 行
+python3 qnx_ftrace/qnx_ftrace.py sched.kev                 # 输出到 stdout
+python3 qnx_ftrace/qnx_ftrace.py sched.kev -o sched.txt    # 写文件
+python3 qnx_ftrace/qnx_ftrace.py sched.kev --cpu 1         # 只看 CPU1
+python3 qnx_ftrace/qnx_ftrace.py sched.kev --pid 143372    # 只看某进程参与的切换
+python3 qnx_ftrace/qnx_ftrace.py sched.kev --tid 16        # 只看某线程
+python3 qnx_ftrace/qnx_ftrace.py sched.kev --last 1        # 只看最后 1 秒
+python3 qnx_ftrace/qnx_ftrace.py sched.kev --wakeup        # 附带 sched_wakeup 行
+
+# 查看全部参数
+python3 qnx_ftrace/qnx_ftrace.py -h
 ```
 
 ## 输出示例
@@ -85,10 +91,9 @@ buffer 按 flush 顺序交错（跨 CPU），组内每 buffer 以 TIME+BUFFER �
 
 ## 测试
 
-```bash
-make test-unit   # 在项目根目录执行; 或者:
-python3 -m unittest discover -s tests/qnx_ftrace
+单元测试在 `tests/qnx_ftrace/test_qnx_ftrace.py`，共 15 个用例，覆盖头解析、时间戳回绕、
+组合事件解码、名字解析、切换重建、抢占、去重、多 CPU、报告格式和过滤：
 
-# 15 个用例：头解析/时间戳回绕/组合事件解码/名字解析/切换重建/抢占/去重/
-# 多CPU/报告格式/过滤
+```bash
+python3 -m unittest discover -s tests/qnx_ftrace    # 或者在项目根目录执行 make test-unit
 ```

@@ -1,6 +1,7 @@
 # qbt — QNX 进程线程回溯工具
 
-抓取 QNX（SDP 8.0，aarch64le）上任意进程所有线程的调用栈。它由两部分组成：
+抓取 QNX（SDP 8.0，aarch64le）上任意进程所有线程的调用栈。源码在 `qnx_backtrace/`，
+它由两部分组成：
 
 | 组件 | 运行位置 | 作用 |
 |------|----------|------|
@@ -9,6 +10,8 @@
 
 qbt 只输出地址，所以 target 上的 ELF 可以是 strip 过的；函数名在 host 上用带符号的
 ELF 解析。带符号的 ELF 就在 target 上时，也可以用 `-f` 直接在 target 上打印函数名。
+
+本文的命令除特别说明外都在项目根目录执行。
 
 ## 1. 架构
 
@@ -102,9 +105,10 @@ target                                            host
 ```bash
 source <QNX SDP 根目录>/qnxsdp-env.sh
 export TARGET_HOST=root@<target-ip> TARGET_PASS=<密码>   # target 的登录信息
-cd qnx_debug_tool/qnx_backtrace
-make deploy          # 编译 + 部署运行时库 + 把 qbt 放到 target 的 /tmp/qbt
+make -C qnx_backtrace deploy    # 编译 + 部署运行时库 + 把 qbt 放到 target 的 /tmp/qbt
 ```
+
+`qnx_backtrace/` 下的 Make 目标：
 
 | 目标 | 作用 |
 |------|------|
@@ -112,11 +116,11 @@ make deploy          # 编译 + 部署运行时库 + 把 qbt 放到 target 的 /
 | `make deploy` | 编译，部署运行时库到 `/system/lib`，部署 qbt 到 `/tmp` |
 | `make deploy-libs` | 只部署运行时库 |
 | `make deploy-bin` | 只部署 qbt |
-| `make test` | 在 target 上验证 qbt（见第 5 节，测试代码在 `../tests/`） |
+| `make test` | 在 target 上验证 qbt（见 [testing.md](testing.md)） |
 
 target 重启后 `/system/lib` 会还原，qbt 依赖的 `libbacktrace.so.1`、`libunwind-nto.so.0`、
 `libunwind-aarch64.so.8` 会丢失，每次重启后重新执行 `make deploy`。在项目根目录执行
-`make deploy` 可以一次恢复 qbt、libqmd.so、运行时库和测试程序。
+`make deploy` 可以一次恢复 qbt、libqmd.so、运行时库和测试程序，通常直接用它即可。
 
 ### 3.2 在 target 上抓取
 
@@ -183,11 +187,11 @@ qbt -p <pid|name> [选项]
 
 ```bash
 # 直接通过管道
-ssh root@<target-ip> "/tmp/qbt -p io-sock -c" | python3 qbt_symbolize.py
+ssh root@<target-ip> "/tmp/qbt -p io-sock -c" | python3 qnx_backtrace/qbt_symbolize.py
 
 # 对保存的输出文件
 scp root@<target-ip>:/tmp/bt.txt .
-python3 qbt_symbolize.py bt.txt
+python3 qnx_backtrace/qbt_symbolize.py bt.txt
 ```
 
 `tests/qnx_backtrace/testdata/io-sock_backtrace.txt`（io-sock，39 个线程）的符号化结果节选：
@@ -200,13 +204,13 @@ python3 qbt_symbolize.py bt.txt
 ```
 
 ```
-python3 qbt_symbolize.py [选项] [文件|-]        # 不给文件名时读标准输入
+python3 qnx_backtrace/qbt_symbolize.py [选项] [文件|-]    # 不给文件名时读标准输入
   --lib NAME=PATH   手动指定模块的 ELF，可重复，优先级最高
   --dir DIR         额外的 ELF 搜索目录，可重复
   --sdk DIR         SDP 根目录（默认 $QNX_HOME）
   --arch ARCH       架构目录名（默认 aarch64le）
   --re-resolve      对 -f 已在 target 上命名的帧也用 host 的 ELF 重新解析
-  --leaks           聚合 qmd 泄漏报告（qmd 的用法见 qmd/README.md）
+  --leaks           聚合 qmd 泄漏报告（qmd 的用法见 qmd.md）
   --top N           配合 --leaks：按字节数显示前 N 个分配点（默认 20）
   --stacks          配合 --leaks：每个分配点附带一条样例回溯
   --qmd-lib NAME    配合 --leaks：跳过的 qmd 库名（默认 libqmd.so）
@@ -250,7 +254,7 @@ main
 `--lib` 的名字是模块的 basename，要和 `# map` 行里的文件名一致，例如：
 
 ```bash
-python3 qbt_symbolize.py --lib myapp=/build/myapp --lib libmine.so=/build/libmine.so bt.txt
+python3 qnx_backtrace/qbt_symbolize.py --lib myapp=/build/myapp --lib libmine.so=/build/libmine.so bt.txt
 ```
 
 `qbt -f` 和 `--lib` 可以一起用：target 上有符号的模块直接显示函数名，没有的
@@ -276,50 +280,19 @@ python3 qbt_symbolize.py --lib myapp=/build/myapp --lib libmine.so=/build/libmin
 
 ## 5. 测试
 
-| 测试 | 命令 | 内容 |
-|------|------|------|
-| qbt 集成测试 | `make test-qbt`（即 `tests/qnx_backtrace/qbt_test.sh`） | 在 target 上运行 `qmd_test_cxx hold`，它停在固定的调用链 `_start ← main ← hold_outer ← hold_middle ← hold_inner` 里，然后抓取并校验 |
-| 符号化脚本单元测试 | `make test-unit`（即 `python3 -m unittest discover -s tests/qnx_backtrace`） | 17 个 unittest，覆盖 ELF 内符号查找的替身、泄漏聚合、C++ 名字还原和符号化流程 |
-
-qbt 集成测试的 4 个用例：
-
-| 用例 | target 上的 ELF | qbt 参数 | 检查内容 |
-|------|-----------------|----------|----------|
-| 1a | 未 strip | `-c -f` | target 上打印出函数名 `[_ZL10hold_innerm.isra.0+0x30]`，没有 `[?+0x0]`；符号化脚本保留这些帧并还原 C++ 名字 |
-| 1b | 未 strip | `-c` | target 上不打印函数名；host 用 `--lib` 解析 |
-| 2a | strip | `-c -f` | target 上这些帧是 `[?+0x0]`；host 用 strip 前的 ELF 解析，BuildID 一致 |
-| 2b | strip | `-c` | target 上只有地址；host 用 strip 前的 ELF 解析 |
-
-4 个用例都要求解析出的调用链是
-`hold_inner(unsigned long) hold_middle(unsigned long) hold_outer() main _start`。
-
-运行前先 `source qnxsdp-env.sh`，并设置 `TARGET_HOST`、`TARGET_PASS`。测试要求 target 上
-已经有 qbt（在 `qnx_backtrace/` 下执行过 `make deploy`），并且 host 上的
-`tests/build/qmd_test_cxx` 与 target 上运行的是同一次编译的产物（`make test-qbt` 每次都会
-重新编译并部署，所以这一点由测试本身保证）。在 `qnx_backtrace/` 下执行 `make test`，
-或者在项目根目录执行 `make test`，效果相同。
-脚本结束时（包括失败时）会结束测试进程并删除 target 上的 `/tmp/qbt_test`。
-
-用例 2a 的实际输出（strip 后在 target 上是 `[?+0x0]`，host 解析后带函数名）：
-
-```
-==== [stripped-f] target 上: qbt -p 13545492 -c -f ====
-  #0  0x0000001c43f02a10 qmd_test_cxx+0x1a10 (map 0) [?+0x0]
-  #1  0x0000001c43f02a48 qmd_test_cxx+0x1a48 (map 0) [?+0x0]
-  #2  0x0000001c43f02a80 qmd_test_cxx+0x1a80 (map 0) [?+0x0]
-  #3  0x0000001c43f0279c qmd_test_cxx+0x179c (map 0) [?+0x0]
-  #4  0x0000001c43f02938 qmd_test_cxx+0x1938 (map 0) [?+0x0]
-
-==== [stripped-f] host 侧符号化 ====
-  #0  0x0000001c43f02a10 qmd_test_cxx+0x1a10 (map 0) [?+0x0] -> hold_inner(unsigned long) [clone .isra.0]+0x30
-  #1  0x0000001c43f02a48 qmd_test_cxx+0x1a48 (map 0) [?+0x0] -> hold_middle(unsigned long) [clone .isra.0]+0x18
-  #2  0x0000001c43f02a80 qmd_test_cxx+0x1a80 (map 0) [?+0x0] -> hold_outer() [clone .isra.0]+0x20
-  #3  0x0000001c43f0279c qmd_test_cxx+0x179c (map 0) [?+0x0] -> main+0xac
-  #4  0x0000001c43f02938 qmd_test_cxx+0x1938 (map 0) [?+0x0] -> _start+0x8c
+```bash
+make test-unit           # qbt_symbolize.py 的单元测试, 17 个, 不需要 target
+make -C tests test-qbt   # qbt 集成测试, 在 target 上运行, 4 个用例
 ```
 
-自动化测试只覆盖单线程的 C++ 程序。多线程的抓取在 `tests/qnx_backtrace/testdata/io-sock_backtrace.txt`（io-sock，39 个线程）里
-有实际输出，没有纳入自动化校验。
+集成测试在 target 上运行 `qmd_test_cxx hold`，它停在固定的调用链
+`_start ← main ← hold_outer ← hold_middle ← hold_inner` 里，然后分别对未 strip 和 strip
+后的程序抓取并校验符号化结果。用例、运行条件和实际输出见
+[testing.md](testing.md#qbt-集成测试)。
+
+自动化测试只覆盖单线程的 C++ 程序。多线程的抓取在
+`tests/qnx_backtrace/testdata/io-sock_backtrace.txt`（io-sock，39 个线程）里有实际输出，
+没有纳入自动化校验。
 
 ## 6. 已知限制
 

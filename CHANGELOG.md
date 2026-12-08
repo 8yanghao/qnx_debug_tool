@@ -3,6 +3,14 @@
 本文件记录 qnx_debug_tool 各版本的变化，格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [未发布]
+
+### 变更
+
+- 工具文档从各目录的 `README.md` 移到 `docs/` 下：`qbt.md`、`qmd.md`、`qnx_ftrace.md`、
+  `testing.md`，并新增文档索引和 QNX 平台备忘。内容只有少量调整，主要是统一了命令的
+  执行目录，并把测试说明合并到 `testing.md`。
+
 ## [1.0.0] - 2026-12-08
 
 初始版本。

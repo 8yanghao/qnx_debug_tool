@@ -1,16 +1,17 @@
 # qmd — QNX 内存泄漏检测工具
 
-> 版本 1.0.0（范围：`leak_track` + `backtrace`，`atexit` / `SIGUSR2` 两种 dump 触发）
-> 源码：`qmd.c`（编译产物 `libqmd.so`）
-> 测试程序和测试用例在 [`../tests/`](../tests/README.md)：`qmd_test.c`（C）、
-> `qmd_test_cxx.cpp`（C++）、`qmd_sig_test.sh`（信号触发测试）
-> 工具集总览见 [`../README.md`](../README.md)
+> 源码在 `qmd/`（`qmd.c`，编译产物 `libqmd.so`）。测试程序和测试用例见
+> [testing.md](testing.md)，工具集总览见[项目 README](../README.md)。
+> 本文对应 1.0.0 版，范围为 `leak_track` + `backtrace` 两种选项，`atexit` / `SIGUSR2`
+> 两种 dump 触发。
 
 qmd 通过 `LD_PRELOAD` 把 `libqmd.so` 插到 libc 之前，拦截 malloc 家族，在自有的
 哈希表里记录每一笔存活分配（大小、线程、分配点调用栈），在进程退出或收到 `SIGUSR2`
 时输出报告。设计上参照 Android bionic 的
 [malloc_debug](https://android.googlesource.com/platform/bionic/+/master/libc/malloc_debug/README.md)，
 只实现了其中最小的泄漏检测集。
+
+本文的命令除特别说明外都在项目根目录执行。
 
 ## 1. 总体架构
 
@@ -225,19 +226,19 @@ QNX 8 上工作正常，所以报告的模块映射仍然由它提供。
 ```bash
 source <QNX SDP 根目录>/qnxsdp-env.sh
 export TARGET_HOST=root@<target-ip> TARGET_PASS=<密码>   # target 的登录信息
-cd qnx_debug_tool/qmd
-make deploy        # 编译 libqmd.so, 连同运行时库部署到 target
+make -C qmd deploy     # 编译 libqmd.so, 连同运行时库部署到 target
 ```
 
 `make deploy` 做两件事：把 SDK 中的 `libbacktrace.so.1`、`libunwind-nto.so.0`、
 `libunwind-aarch64.so.8` 拷到 target 的 `/system/lib`，把 `libqmd.so` 拷到 `/tmp`。
-测试程序 `qmd_test`、`qmd_test_cxx` 在 `tests/` 目录下，用 `make -C ../tests deploy`
+测试程序 `qmd_test`、`qmd_test_cxx` 在 `tests/` 目录下，用 `make -C tests deploy`
 编译并部署到 `/tmp`。**target 重启后 `/system/lib` 会还原**，重启后在项目根目录执行
 `make deploy` 可以一次恢复 qbt、libqmd.so、运行时库和测试程序。
 
 单独编译：
 
 ```bash
+cd qmd
 qcc -Vgcc_ntoaarch64le -shared -fPIC -O2 -Wall -g -o libqmd.so qmd.c -lbacktrace -lunwind
 ```
 
@@ -324,45 +325,17 @@ LD_PRELOAD=/tmp/libqmd.so QMD_OPTIONS="leak_track,backtrace=16" /tmp/qmd_test_cx
 kill -USR2 <pid>       # 测试程序的 stderr 打印: qmd: N leaks, M bytes -> /tmp/qmd.<pid>.txt (signal)
 ```
 
-`qmd_sig_test.sh` 在 host 上把这套流程做成测试用例：在 target 上后台启动循环
+测试脚本 `tests/qmd/qmd_sig_test.sh` 在 host 上把这套流程做成测试用例：在 target 上后台启动循环
 泄漏的测试程序，连续发 3 次 `SIGUSR2`，每次取回报告检查，最后打印测试程序的
 stderr 和符号化后的泄漏聚合。
 
 ```bash
-cd qnx_debug_tool/tests
-make deploy            # 保证 target 上和 host 上的 qmd_test_cxx 是同一次编译的产物
-make test-signal       # 等价于 ./qmd/qmd_sig_test.sh, 可用参数指定间隔: ./qmd/qmd_sig_test.sh 2
+make -C qmd deploy       # 部署 libqmd.so
+make -C tests deploy     # 保证 target 上和 host 上的 qmd_test_cxx 是同一次编译的产物
+make -C tests test-signal    # 等价于 tests/qmd/qmd_sig_test.sh, 可用参数指定间隔: tests/qmd/qmd_sig_test.sh 2
 ```
 
-运行前先在 `qmd/` 下执行 `make deploy`。在 `qmd/` 下执行 `make test-signal` 效果相同。
-
-检查项：
-
-| 检查项 | 判定条件 |
-|--------|----------|
-| 报告被重新写出 | 发信号后（间隔 + 5）秒内报告的 `# stats` 行发生变化 |
-| 触发方式 | 报告头部的 trigger 为 `signal` |
-| 测试程序打印 | stderr 上 `qmd: ... (signal)` 汇总行的条数等于已发信号的次数 |
-| 泄漏在累积 | 每份报告的泄漏条数比上一份多 |
-| 进程未被中断 | 发信号后测试进程仍然存在 |
-| 分配点正确 | 符号化后的聚合结果里有 `loop_leak(int)` |
-
-实测输出（间隔 5 秒）：
-
-```
-测试程序已启动: pid 7884820, 每 5s 泄漏一笔
-第 1 次信号: 1s 后报告写出, 泄漏 28 条
-第 2 次信号: 1s 后报告写出, 泄漏 29 条
-第 3 次信号: 1s 后报告写出, 泄漏 30 条
-
-==== 测试程序 stderr ====
-qmd: 28 leaks, 78872 bytes -> /tmp/qmd.7884820.txt (signal)
-qmd: 29 leaks, 79896 bytes -> /tmp/qmd.7884820.txt (signal)
-qmd: 30 leaks, 80920 bytes -> /tmp/qmd.7884820.txt (signal)
-
-==== 最后一份报告的泄漏聚合 (host 侧符号化) ====
-  2      3       3072  qmd_test_cxx!loop_leak(int)+0x10
-```
+检查项和实测输出见 [testing.md](testing.md#qmd-信号触发测试)。
 
 完整的泄漏内容在报告文件里，测试程序的 stderr 只打印一行汇总。
 
@@ -439,7 +412,7 @@ python3 qnx_backtrace/qbt_symbolize.py --leaks --lib your-app=/path/to/your-app 
 ```
 
 `libqmd.so` 自身不在搜索路径中时会显示 `[no elf]`，不影响结果；要显示它的函数名
-可加 `--dir qnx_debug_tool/qmd`。
+可加 `--dir qmd`。
 
 gawk 上的实测聚合结果（30 万次分配）：
 
@@ -485,8 +458,8 @@ gawk 上的实测聚合结果（30 万次分配）：
 
 - 报告中某条调用栈只到分配点就结束，通常是上面说的帧指针截断，不是异常。
 - 用 qmd 检测**测试用的小程序**时要用 `-O0` 编译。GCC 在 `-O2` 下会把"分配后
-  没有使用就丢失"的代码整体消除，泄漏根本不会发生。编译 `qmd_test` 时
-  已经用了 `-O0`。
+  没有使用就丢失"的代码整体消除，泄漏根本不会发生。测试程序 `qmd_test` 就是用
+  `-O0` 编译的。
 
 ### 3.7 未实现的部分
 
