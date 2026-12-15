@@ -1,19 +1,21 @@
-// qmd_test_cxx.cpp — 验证 C++ 程序的内存泄漏能否被 qmd 检测到, 以及调用栈是否正确
+// qmd_test_cxx.cpp — Verify that qmd detects C++ memory leaks and reports correct call stacks
 //
-// 每个 leak_* 函数制造一种典型的 C++ 泄漏, 函数名即期望在报告里看到的分配点。
-// normal_* 函数做正确的分配/释放, 不应出现在报告中。
+// Each leak_* function creates a typical C++ leak; its name is the expected allocation site in the
+// report. normal_* functions allocate/free correctly and should not appear in reports.
 //
-// 用法:
+// Usage:
 //   LD_PRELOAD=/tmp/libqmd.so QMD_OPTIONS="leak_track,backtrace=16" ./qmd_test_cxx
-//       跑一遍上面的测试后退出
-//   LD_PRELOAD=/tmp/libqmd.so QMD_OPTIONS="leak_track,backtrace=16" ./qmd_test_cxx loop [秒数]
-//       跑一遍上面的测试后进入 while(1) 循环, 每隔指定秒数泄漏一笔 (默认 5 秒),
-//       用于验证 SIGUSR2 信号触发的泄漏报告: kill -USR2 <pid>
+//       Run the tests above once, then exit
+//   LD_PRELOAD=/tmp/libqmd.so QMD_OPTIONS="leak_track,backtrace=16" ./qmd_test_cxx loop [seconds]
+//       Run the tests above once, then enter a while(1) loop, leaking once per interval (default 5
+//       seconds), to verify SIGUSR2-triggered leak reports: kill -USR2 <pid>
 //   ./qmd_test_cxx hold
-//       跑一遍上面的测试后停在固定的调用链里 (main -> hold_outer -> hold_middle
-//       -> hold_inner), 不再分配, 一直运行到被 kill。用作 qbt 回溯工具的测试目标。
+//       Run the tests above once, then stay in a fixed call chain (main -> hold_outer ->
+//       hold_middle
+//       -> hold_inner), with no further allocations, until killed. Used as a target for qbt
+//       backtrace tests.
 //
-// 编译时不要加 -fomit-frame-pointer, 否则调用栈会提前截断 (见 docs/qmd.md 2.4 节)。
+// Do not compile with -fomit-frame-pointer: it truncates call stacks (see docs/qmd.md section 2.4).
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -22,10 +24,10 @@
 #include <unistd.h>
 #include <vector>
 
-// 循环泄漏的默认间隔 (秒)
+// Default interval between loop leaks (seconds)
 constexpr int kDefaultLoopInterval = 5;
 
-// 保存指针防止编译器把"分配后未使用"的代码优化掉
+// Retain pointers to prevent the compiler from optimizing away unused allocations
 static void *g_sink[16];
 static int g_sink_n;
 
@@ -34,16 +36,16 @@ static void keep(void *p)
     g_sink[g_sink_n++ % 16] = p;
 }
 
-// ---------------------------------------------------------------- 典型泄漏
+// ---------------------------------------------------------------- Typical leaks
 
-// 1. 裸 new, 从不 delete
+// 1. Raw new, never deleted
 __attribute__((noinline)) void leak_new()
 {
     int *p = new int(42);
     keep(p);
 }
 
-// 2. new[] 数组
+// 2. new[] array
 __attribute__((noinline)) void leak_new_array()
 {
     int *a = new int[64];
@@ -51,28 +53,28 @@ __attribute__((noinline)) void leak_new_array()
     keep(a);
 }
 
-// 3. 堆上的 std::string 对象丢失 (对象和内部缓冲各一笔泄漏)
+// 3. Lost heap-allocated std::string (one leak for the object and one for its internal buffer)
 __attribute__((noinline)) void leak_string()
 {
     std::string *s = new std::string("a leaked heap string object");
     keep(s);
 }
 
-// 4. 堆上的 std::vector 丢失 (对象和元素存储各一笔泄漏)
+// 4. Lost heap-allocated std::vector (one leak for the object and one for element storage)
 __attribute__((noinline)) void leak_vector()
 {
     auto *v = new std::vector<int>(100, 7);
     keep(v);
 }
 
-// 5. unique_ptr::release() 后不再有人负责释放
+// 5. No owner to free the allocation after unique_ptr::release()
 __attribute__((noinline)) void leak_unique_ptr_release()
 {
     std::unique_ptr<int> p = std::make_unique<int>(7);
     keep(p.release());
 }
 
-// 6. shared_ptr 循环引用: 两个对象互相持有, 引用计数永远到不了 0
+// 6. shared_ptr reference cycle: two objects own each other, so reference counts never reach 0
 struct Node {
     std::shared_ptr<Node> peer;
     int payload[8];
@@ -87,8 +89,9 @@ __attribute__((noinline)) void leak_shared_cycle()
     a->payload[0] = b->payload[0] = 1;
 }
 
-// 7. 构造函数抛异常: 构造未完成, 析构函数不会执行, 成员裸指针泄漏
-//    (对象本身的内存由编译器在构造失败时释放, 不算泄漏)
+// 7. Throwing constructor: construction is incomplete, so no destructor runs and the raw pointer
+// member leaks
+//    (The compiler frees the object storage when construction fails; that storage does not leak)
 class ThrowsInCtor
 {
   public:
@@ -111,11 +114,12 @@ __attribute__((noinline)) void leak_ctor_throw()
     try {
         ThrowsInCtor obj;
     } catch (const std::exception &) {
-        // 捕获后继续, buf_ 已经丢了
+        // Catch and continue; buf_ is already lost
     }
 }
 
-// 8. 异常跳过 delete: 分配后被调用者抛出的异常带出函数
+// 8. Exception skips delete: after allocation, an exception from a callee unwinds out of the
+// function
 __attribute__((noinline)) static void thrower()
 {
     throw std::logic_error("abort the operation");
@@ -129,13 +133,14 @@ __attribute__((noinline)) void leak_exception_path()
         thrower();
         delete[] buf;
     } catch (const std::exception &) {
-        keep(buf); // 泄漏: 异常路径上没有 delete
+        keep(buf); // Leak: no delete on the exception path
     }
 }
 
-// ------------------------------------------------------- 常驻循环 (信号测试)
+// ------------------------------------------------------- Persistent loop (signal tests)
 
-// 循环中唯一的分配点: 每次调用泄漏一笔, 报告里这条泄漏的数量随时间递增
+// Only allocation site in the loop: each call leaks once, so its leak count in the report grows
+// over time
 __attribute__((noinline)) static void loop_leak(int seq)
 {
     auto *buf = new int[256];
@@ -150,11 +155,12 @@ static void run_leak_loop(int interval_s)
     std::fflush(stdout);
     for (int seq = 1;; seq++) {
         sleep(interval_s);
-        loop_leak(seq); // 信号触发的报告延迟到这里的分配时才写出
+        loop_leak(seq); // Signal-triggered reports are deferred until the allocation here
     }
 }
 
-// 停在固定调用链里, 直到进程被 kill (hold_* 定义在文件后面的"固定调用链"一节)
+// Stay in a fixed call chain until killed (hold_* definitions are in the "Fixed call chain" section
+// below)
 static unsigned long hold_outer();
 
 static void run_hold_mode()
@@ -171,8 +177,8 @@ static bool is_mode(int argc, char **argv, const char *mode)
     return argc > 1 && std::string(argv[1]) == mode;
 }
 
-// 参数: "loop [秒数]" -> 进入循环 (未给秒数用默认值);
-// 无参数或 "hold" -> 返回 0, 不进入循环
+// Arguments: "loop [seconds]" -> enter the loop (use the default if seconds are omitted);
+// No arguments or "hold" -> return 0 without entering the loop
 static int parse_loop_interval(int argc, char **argv)
 {
     if (argc < 2 || is_mode(argc, argv, "hold"))
@@ -189,15 +195,16 @@ static int parse_loop_interval(int argc, char **argv)
     return seconds;
 }
 
-// ------------------------------------------------- 固定调用链 (qbt 测试目标)
+// ------------------------------------------------- Fixed call chain (qbt test target)
 
-// 三层调用链 main -> hold_outer -> hold_middle -> hold_inner, qbt 抓到的调用栈
-// 应当恰好是这四个函数。
+// Three-level call chain main -> hold_outer -> hold_middle -> hold_inner; the stack captured by qbt
+// should contain exactly these four functions.
 //
-// 每层都是有限次循环且返回后调用者还要累加结果, 这样编译器不能把调用优化成
-// tail call (如果被调函数永不返回, GCC 会把调用者变成直接跳转, 栈里就没有调用者
-// 这一帧了)。内层循环里的空 asm 让 GCC 无法把整个循环推导成公式 (GCC 12 能把
-// 纯算术的累加循环直接算出结果), 循环次数取自 volatile 变量。
+// Each level has finite loops, and callers accumulate results after calls return, preventing
+// tail-call optimization (if a callee never returns, GCC replaces the caller with a direct jump,
+// removing its stack frame). Empty asm in the inner loop prevents GCC from reducing the loop to a
+// formula (GCC 12 can compute pure arithmetic sums directly); loop counts come from a volatile
+// variable.
 static volatile unsigned long g_hold_iters = 20000;
 
 __attribute__((noinline)) static unsigned long hold_inner(unsigned long n)
@@ -228,7 +235,7 @@ __attribute__((noinline)) static unsigned long hold_outer()
     return total;
 }
 
-// ------------------------------------------------------------- 正常的分配
+// ------------------------------------------------------------- Normal allocations
 
 __attribute__((noinline)) static void normal_smart_pointers()
 {
@@ -280,7 +287,7 @@ int main(int argc, char **argv)
     normal_containers();
     std::puts("qmd_test_cxx: one-shot tests done");
     if (hold)
-        run_hold_mode(); // 不返回
+        run_hold_mode(); // Does not return
     if (loop_interval > 0)
         run_leak_loop(loop_interval);
     return 0;

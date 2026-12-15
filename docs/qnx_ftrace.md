@@ -1,5 +1,7 @@
 # qnx_ftrace — QNX 调度 trace 工具（仿 Linux ftrace）
 
+[简体中文](qnx_ftrace.md) | [English](qnx_ftrace.en.md)
+
 将 QNX `tracelogger` 抓取的内核 trace（.kev）解析并重建为 Linux ftrace /
 trace-cmd 风格的 **sched_switch 调度报告**：按 CPU 记录"哪个进程/线程何时
 在哪个核心上运行、因何让出 CPU"。

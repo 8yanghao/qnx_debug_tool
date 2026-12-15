@@ -1,31 +1,31 @@
-# qnx.mk — 各目录 Makefile 的公共部分
+# qnx.mk — Shared definitions for per-directory Makefiles
 #
-# 提供的内容:
-#   变量          ARCH / CC / CXX (QNX 交叉工具链), TARGET_HOST, TARGET_PASS
-#   目标          check-env      检查 QNX SDK 环境变量 (qcc 需要)
-#                 check-target   检查 target 的登录信息 (部署和上板测试需要)
-#                 deploy-libs    把 libbacktrace / libunwind-* 运行时库部署到 target
-#   SSH / SCP     通过 sshpass 登录 target 的命令
+# Provides:
+#   Variables    ARCH / CC / CXX (QNX cross-toolchain), TARGET_HOST, TARGET_PASS
+#   Targets      check-env      Check QNX SDK environment variables (required by qcc)
+#                check-target   Check target login details (for deployment and on-target tests)
+#                deploy-libs    Deploy libbacktrace / libunwind-* runtime libraries to target
+#   SSH / SCP    Commands to log in to target through sshpass
 #
-# 用法: 在子目录的 Makefile 里写  include ../mk/qnx.mk
+# Usage: add include ../mk/qnx.mk to a subdirectory Makefile
 #
-# target 登录信息只从环境变量读取 (不写在代码里):
+# Target login details come only from environment variables (not hardcoded):
 #   export TARGET_HOST=root@<target-ip>
-#   export TARGET_PASS=<密码>
+#   export TARGET_PASS=<password>
 
 ARCH  ?= aarch64le
 CC    := qcc -Vgcc_nto$(ARCH)
 CXX   := qcc -Vgcc_nto$(ARCH)_cxx
 
-# target 上存放工具和测试程序的目录
+# Target directory for tools and test programs
 BIN_DIR := /tmp
-# target 上的系统库目录 (重启后还原)
+# Target system library directory (reset on reboot)
 LIB_DIR := /system/lib
 
-# 运行时依赖库 (从 SDK 取; target 的精简 boot 镜像里没有)
-# 库名里的架构不带字节序后缀 (aarch64le -> aarch64)
+# Runtime dependencies (from the SDK; absent from the minimal target boot image)
+# Architecture in library names has no endianness suffix (aarch64le -> aarch64)
 UNWIND_NAME := $(patsubst %le,%,$(ARCH))
-# libunwind-aarch64.so.8.2.0 的 SONAME 链接名是 libunwind-aarch64.so.8
+# The SONAME symlink for libunwind-aarch64.so.8.2.0 is libunwind-aarch64.so.8
 UNWIND_ARCH := libunwind-$(UNWIND_NAME).so.8.2.0
 UNWIND_LINK := $(patsubst %.2.0,%,$(UNWIND_ARCH))
 TARGET_LIBS := $(QNX_TARGET)/$(ARCH)/lib/libbacktrace.so.1 \
@@ -39,7 +39,7 @@ ifndef QNX_HOST
 	$(error QNX_HOST 未设置, 先执行: source <QNX SDP 根目录>/qnxsdp-env.sh)
 endif
 
-# sshpass -e 从环境变量 SSHPASS 读密码 (导出给部署命令, 不会出现在命令行里)
+# sshpass -e reads the password from SSHPASS (exported to deployment commands, not shown on the command line)
 export SSHPASS := $(TARGET_PASS)
 
 check-target: check-env
@@ -53,7 +53,7 @@ endif
 SSH = sshpass -e ssh -o StrictHostKeyChecking=no $(TARGET_HOST)
 SCP = sshpass -e scp -o StrictHostKeyChecking=no
 
-# target 重启后 /system/lib 会还原, 需要重新部署这些库
+# /system/lib is reset when the target reboots; redeploy these libraries
 deploy-libs: check-target
 	$(SCP) $(TARGET_LIBS) $(TARGET_HOST):$(LIB_DIR)/
 	$(SSH) "cd $(LIB_DIR) && \

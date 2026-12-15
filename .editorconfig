@@ -1,4 +1,4 @@
-# 编辑器通用设置, 见 https://editorconfig.org
+# Common editor settings; see https://editorconfig.org
 root = true
 
 [*]

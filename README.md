@@ -1,5 +1,7 @@
 # QNX Debug Tool
 
+[简体中文](README.md) | [English](README.en.md)
+
 [![CI](https://github.com/8yanghao/qnx_debug_tool/actions/workflows/ci.yml/badge.svg)](https://github.com/8yanghao/qnx_debug_tool/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -12,6 +14,7 @@
 |------|----------|------|----------|
 | **qbt** | target | 抓取任意进程所有线程的调用栈（`-c` 冻结快照，输出 `模块+偏移` 和 BuildID） | [docs/qbt.md](docs/qbt.md) |
 | **qbt_symbolize.py** | host | 把 qbt 输出、qmd 泄漏报告解析成 `函数+偏移`，并能聚合泄漏 | [docs/qbt.md](docs/qbt.md) |
+| **adb** | target（QNX） | 无认证 TCP 连接 Android，支持交互 shell、远程命令和退出码 | [docs/adb.md](docs/adb.md) |
 | **qmd** | target（LD_PRELOAD） | 内存泄漏检测：记录每笔分配的调用栈，退出或收到 SIGUSR2 时输出报告 | [docs/qmd.md](docs/qmd.md) |
 | **qnx_ftrace** | host | 把 `tracelogger` 抓的内核 trace（.kev）转成 ftrace 风格的调度报告 | [docs/qnx_ftrace.md](docs/qnx_ftrace.md) |
 
@@ -25,6 +28,8 @@ qnx_debug_tool/
 ├── qnx_backtrace/        # qbt 进程线程回溯
 │   ├── qbt.c             #   target 端工具 (libbacktrace BT_PROCESS)
 │   └── qbt_symbolize.py  #   host 端符号化 / qmd 泄漏聚合
+├── qnx_adb/              # 精简 adb：无认证 TCP connect + shell
+│   └── src/              #   TCP/ADB 协议、后台服务、终端适配
 ├── qmd/                  # qmd 内存泄漏检测
 │   └── qmd.c             #   libqmd.so 拦截库
 ├── qnx_ftrace/           # qnx_ftrace 调度 trace 分析
@@ -58,7 +63,7 @@ export TARGET_PASS=<密码>
 source <QNX SDP 根目录>/qnxsdp-env.sh    # 导出 QNX_HOST / QNX_TARGET / qcc
 export TARGET_HOST=root@<target-ip> TARGET_PASS=<密码>
 
-make deploy        # 部署运行时库 + qbt + libqmd.so + 测试程序到 target
+make deploy        # 部署运行时库 + qbt + libqmd.so + adb + 测试程序到 target
 make test-unit     # host 上的单元测试 (不需要 target)
 make test          # 单元测试 + 上板测试
 ```
@@ -67,7 +72,8 @@ make test          # 单元测试 + 上板测试
 
 | 目标 | 作用 |
 |------|------|
-| `make` / `make all` | 编译 qbt 和 libqmd.so |
+| `make` / `make all` | 编译 qbt、libqmd.so 和 adb |
+| `make qnx_adb` | 只编译 adb，产物为 `qnx_adb/build/adb` |
 | `make deploy` | 部署到 target 的 `/tmp`，并把运行时库放到 `/system/lib` |
 | `make test-unit` | `qbt_symbolize.py`、`qnx_ftrace.py` 的单元测试（不需要 target） |
 | `make test` | 单元测试 + qbt 上板测试 + qmd 信号触发测试 |
@@ -82,6 +88,27 @@ qbt 依赖的 `libbacktrace.so.1`、`libunwind-*` 不在 target 的 boot 镜像�
 ## 用法概览
 
 每个工具的完整用法见对应文档，这里只列最常用的命令。
+
+### adb — 从 QNX 连接 Android
+
+Android 侧需预先开启传统 TCP adbd、关闭认证并支持 `shell_v2`。
+
+```sh
+# host 上编译；配置 TARGET_HOST / TARGET_PASS 后可单独部署
+make qnx_adb
+make -C qnx_adb deploy-bin
+
+# QNX target 上
+/tmp/adb connect <Android-IP>:5555
+/tmp/adb shell
+/tmp/adb shell uname -a
+/tmp/adb disconnect
+/tmp/adb kill-server
+```
+
+只依赖 QNX 的 libc、libsocket 和编译器运行库；不支持 USB、认证、TLS、配对、
+push/pull 或 install。单设备、单活动 shell，无认证连接只用于隔离开发网络。
+模拟器经 PC TCP 代理联调的方法见 [docs/adb.md](docs/adb.md)。
 
 ### qmd — 内存泄漏检测
 
@@ -149,6 +176,7 @@ make test          # 另加 qbt 上板测试 (4 个用例) 和 qmd SIGUSR2 触�
 
 | 文档 | 内容 |
 |------|------|
+| [docs/adb.md](docs/adb.md) | adb：无认证 TCP、shell、后台服务、协议结构、构建部署及模拟器联调 |
 | [docs/qbt.md](docs/qbt.md) | qbt：架构、实现关键点、抓取和符号化的用法、输出格式、查错、已知限制 |
 | [docs/qmd.md](docs/qmd.md) | qmd：架构、实现关键点、用法、报告的符号化与聚合、已知限制、验证记录 |
 | [docs/qnx_ftrace.md](docs/qnx_ftrace.md) | qnx_ftrace：QNX 到 ftrace 的事件映射、用法、`.kev` 二进制格式 |
@@ -162,4 +190,4 @@ make test          # 另加 qbt 上板测试 (4 个用例) 和 qmd SIGUSR2 触�
 
 ## 许可证
 
-[MIT](LICENSE)
+主体为 [MIT](LICENSE)；新增的 `qnx_adb/` 保留 Apache-2.0，见 [qnx_adb/LICENSE](qnx_adb/LICENSE)。

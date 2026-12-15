@@ -1,5 +1,7 @@
 # qbt — QNX 进程线程回溯工具
 
+[简体中文](qbt.md) | [English](qbt.en.md)
+
 抓取 QNX（SDP 8.0，aarch64le）上任意进程所有线程的调用栈。源码在 `qnx_backtrace/`，
 它由两部分组成：
 

@@ -1,22 +1,22 @@
-# qmd — QNX malloc debug (LD_PRELOAD 内存泄漏检测)
+# qmd — QNX malloc debug (LD_PRELOAD memory leak detection)
 #
-# 用法:
-#   make               # 编译 libqmd.so (默认 aarch64le, 需先 source qnxsdp-env.sh)
-#   make deploy        # 部署 libqmd.so + 运行时依赖库到 target
-#   make deploy-libs   # 只部署运行时库 (target 重启后 /system/lib 会还原)
-#   make deploy-bin    # 只部署 libqmd.so
-#   make test-signal   # 在 target 上验证 SIGUSR2 触发的泄漏报告 (测试代码在 ../tests/)
+# Usage:
+#   make               # Build libqmd.so (default aarch64le; first source qnxsdp-env.sh)
+#   make deploy        # Deploy libqmd.so + runtime dependencies to target
+#   make deploy-libs   # Deploy runtime libraries only (/system/lib resets on target reboot)
+#   make deploy-bin    # Deploy libqmd.so only
+#   make test-signal   # Verify SIGUSR2-triggered leak reports on target (test code in ../tests/)
 #   make clean
 #
-# target 上运行:
+# Run on target:
 #   LD_PRELOAD=/tmp/libqmd.so QMD_OPTIONS="leak_track,backtrace=16,verbose" ./your-app
-#   报告: /tmp/qmd.<pid>.txt, 进程退出或收到 SIGUSR2 时写出
-# host 侧符号化:
+#   Report: /tmp/qmd.<pid>.txt, written on process exit or SIGUSR2
+# Host-side symbolization:
 #   python3 ../qnx_backtrace/qbt_symbolize.py --leaks /tmp/qmd.<pid>.txt
 
 include ../mk/qnx.mk
 
-# mk/qnx.mk 里的 check-env 排在前面, 这里重新指定默认目标
+# check-env appears first in mk/qnx.mk; override the default goal here
 .DEFAULT_GOAL := all
 
 LIB   := libqmd.so

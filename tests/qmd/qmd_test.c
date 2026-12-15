@@ -1,5 +1,6 @@
-/* qmd_test.c — 泄漏检测测试: 3 处故意泄漏 + 正常流量; -O0 防止死分配消除
- * 用法: qmd_test [秒数]   (带秒数则 sleep, 用于 SIGUSR2 触发测试)
+/* qmd_test.c — Leak detection test: 3 intentional leaks + normal traffic; -O0 prevents dead
+ * allocation elimination Usage: qmd_test [seconds]   (sleep if seconds are provided, for
+ * SIGUSR2-triggered tests)
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,25 +9,25 @@
 
 static void leak_small(void)
 {
-    char *p = malloc(111); /* 泄漏 1: 小块 */
+    char *p = malloc(111); /* Leak 1: small block */
     p[0] = 1;
 }
 
 static void leak_big(void)
 {
-    char *p = calloc(1, 4096); /* 泄漏 2: calloc 大块 */
+    char *p = calloc(1, 4096); /* Leak 2: large calloc block */
     p[0] = 2;
 }
 
 static void leak_strdup(void)
 {
-    char *s = strdup("leaky-string"); /* 泄漏 3: strdup 内部 malloc */
+    char *s = strdup("leaky-string"); /* Leak 3: malloc inside strdup */
     s[0] = 'x';
 }
 
 static void leak_realloc(void)
 {
-    char *p = realloc(NULL, 64); /* 泄漏 4: realloc(NULL) 路径 */
+    char *p = realloc(NULL, 64); /* Leak 4: realloc(NULL) path */
     p = realloc(p, 256);
     p[0] = 3;
 }
@@ -41,7 +42,7 @@ static void normal_traffic(int n)
         q[0] = 1;
         free(q);
         p = realloc(NULL, 32); /* realloc(NULL) = malloc */
-        p = realloc(p, 128);   /* realloc 移动 */
+        p = realloc(p, 128);   /* realloc move */
         free(p);
     }
 }
@@ -62,7 +63,7 @@ int main(int argc, char **argv)
         printf("qmd_test: looping %ds for SIGUSR2 test\n", secs);
         for (int i = 0; i < secs; i++) {
             sleep(1);
-            char *tick = malloc(16); /* 每秒一次分配, 给延迟 dump 提供触发点 */
+            char *tick = malloc(16); /* One allocation per second to trigger deferred dumps */
             tick[0] = (char)i;
             free(tick);
         }

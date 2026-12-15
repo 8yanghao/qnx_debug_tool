@@ -1,4 +1,4 @@
-/* bt_self_test.c — 验证 unw_backtrace 本地回溯 (当前线程) */
+/* bt_self_test.c — Verify local unw_backtrace backtracing (current thread) */
 #include <stdio.h>
 #include <libunwind.h>
 

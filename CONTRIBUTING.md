@@ -1,11 +1,13 @@
 # 参与开发
 
+[简体中文](CONTRIBUTING.md) | [English](CONTRIBUTING.en.md)
+
 ## 开发环境
 
 | 工具 | 用途 | 是否必需 |
 |------|------|----------|
 | Python 3.10+ | `qbt_symbolize.py`、`qnx_ftrace.py`、单元测试 | 是 |
-| QNX SDP 8.0 | 交叉编译 qbt、`libqmd.so` 和测试程序（`source <QNX SDP 根目录>/qnxsdp-env.sh`） | 编译和上板测试时 |
+| QNX SDP 8.0 | 交叉编译 qbt、`libqmd.so`、adb 和测试程序（`source <QNX SDP 根目录>/qnxsdp-env.sh`） | 编译和上板测试时 |
 | `sshpass` | 部署到 target | 部署和上板测试时 |
 | `make` | 构建入口 | 编译时 |
 | ruff、black、clang-format、shellcheck | 代码风格检查和格式化 | 提交前 |
@@ -73,6 +75,9 @@ make test
 
 其他约定：
 
+- 代码注释和文档字符串统一使用英文；运行时提示和测试样例按现有接口保持。
+- 对外文档保留中文说明，并提供同目录的 `.en.md` 英文版；修改用法时同步更新两种语言。
+
 - 测试代码放在 `tests/` 下对应的工具目录里，工具目录只放工具本身的源码。
 - 编译产物不提交（已在 `.gitignore` 里），C / C++ 的构建产物统一放在各自的目录或
   `tests/build/`。
@@ -81,7 +86,7 @@ make test
 
 ## 目录说明
 
-- `qnx_backtrace/`、`qmd/`、`qnx_ftrace/`：各工具的源码。
+- `qnx_backtrace/`、`qmd/`、`qnx_ftrace/`、`qnx_adb/`：各工具的源码。
 - `tests/`：测试程序、集成测试脚本和单元测试，见 [`docs/testing.md`](docs/testing.md)。
 - `docs/`：各工具的架构、使用说明和测试说明，见 [`docs/README.md`](docs/README.md)。
 - `mk/qnx.mk`：各 Makefile 的公共部分（工具链、部署命令）。

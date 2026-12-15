@@ -1,18 +1,18 @@
 /*
- * qmd.c — QNX malloc debug: LD_PRELOAD 内存泄漏检测 (仿 Android malloc_debug)
- * v1.0 范围: leak_track + backtrace, atexit/SIGUSR2 dump
+ * qmd.c — QNX malloc debug: LD_PRELOAD memory leak detection (inspired by Android malloc_debug)
+ * v1.0 scope: leak_track + backtrace, atexit/SIGUSR2 dump
  *
- * 用法:
+ * Usage:
  *   LD_PRELOAD=/tmp/libqmd.so QMD_OPTIONS="leak_track,backtrace=16,verbose" ./app
  *
- * 选项 (逗号分隔):
- *   leak_track        启用分配跟踪与泄漏报告 (不设置则本库完全旁路, 零开销)
- *   backtrace[=N]     记录分配点回溯帧数, 默认 16, 0 关闭, 上限 32
- *   verbose           stderr 打印初始化横幅
+ * Options (comma-separated):
+ *   leak_track        Enable allocation tracking and leak reports (otherwise bypass entirely, zero
+ * overhead) backtrace[=N]     Allocation backtrace depth: default 16, 0 disables, maximum 32
+ *   verbose           Print the initialization banner to stderr
  *
- * 报告: 默认 /tmp/qmd.<pid>.txt (QMD_DUMP_FILE 可覆盖, 路径可含 %d 替换为 pid)
- * 触发: 进程退出 (atexit) 或 SIGUSR2 信号 (在下一次分配时执行 dump)
- * 格式: 与 qbt 兼容 (map + frame 行), 可用 qbt_symbolize.py 符号化
+ * Report: /tmp/qmd.<pid>.txt by default (override with QMD_DUMP_FILE; %d in the path expands to
+ * pid) Triggers: process exit (atexit) or SIGUSR2 (dump runs on the next allocation) Format:
+ * qbt-compatible (map + frame lines); symbolize with qbt_symbolize.py
  */
 #include <stdarg.h>
 #include <stddef.h>
@@ -35,16 +35,16 @@
 #define QMD_VERSION  "1.0.0"
 #define QMD_MAX_BT   32
 #define QMD_DEF_BT   16
-#define QMD_NBUCKETS (1u << 16) /* 64K 桶, 512KB, mmap 惰性分配 */
-#define QMD_RECBLOCK 4096       /* 记录块: 4096 条/块 */
+#define QMD_NBUCKETS (1u << 16) /* 64K buckets, 512KB, lazily allocated with mmap */
+#define QMD_RECBLOCK 4096       /* Record blocks: 4096 records per block */
 
-/* ------------------------------------------------------------------ 配置 */
-static int qmd_track; /* leak_track 启用 */
+/* ------------------------------------------------------------------ Configuration */
+static int qmd_track; /* leak_track enabled */
 static int qmd_bt_depth = QMD_DEF_BT;
 static int qmd_verbose;
 static char qmd_dump_path[256];
 
-/* ------------------------------------------------------------ 真实函数 */
+/* ------------------------------------------------------------ Real functions */
 static void *(*real_malloc)(size_t);
 static void (*real_free)(void *);
 static void *(*real_calloc)(size_t, size_t);
@@ -54,11 +54,12 @@ static void *(*real_aligned_alloc)(size_t, size_t);
 static int (*real_posix_memalign)(void **, size_t, size_t);
 static void *(*real_valloc)(size_t);
 
-static int qmd_inited; /* 0 未 init, 1 done */
+static int qmd_inited; /* 0 not initialized, 1 done */
 static int qmd_initializing;
 
-/* -------------------------------------------------- boot arena (防递归) */
-/* 初始化期 dlsym 自身会分配; 静态 arena 兜底, 这些分配不跟踪不释放 */
+/* -------------------------------------------------- Boot arena (recursion guard) */
+/* dlsym allocates during initialization; fall back to a static arena, with no tracking or freeing
+ */
 static char boot_arena[16384] __attribute__((aligned(16)));
 static size_t boot_used;
 
@@ -77,14 +78,14 @@ static void *boot_alloc(size_t sz)
     return p;
 }
 
-/* ------------------------------------------------------------------ 记录 */
+/* ------------------------------------------------------------------ Records */
 typedef struct alloc_rec {
-    struct alloc_rec *hnext; /* 哈希链 */
-    struct alloc_rec *fnext; /* 空闲链 */
+    struct alloc_rec *hnext; /* Hash chain */
+    struct alloc_rec *fnext; /* Free list */
     void *ptr;
     size_t size;
     unsigned tid;
-    unsigned seq; /* 全局分配序号 */
+    unsigned seq; /* Global allocation sequence number */
     int nframes;
     bt_addr_t pc[QMD_MAX_BT];
 } alloc_rec_t;
@@ -97,21 +98,22 @@ static struct alloc_rec_block {
 } *qmd_blocks;
 
 static pthread_mutex_t qmd_lock = PTHREAD_MUTEX_INITIALIZER;
-static __thread int in_hook; /* TLS 递归防护 */
+static __thread int in_hook; /* TLS recursion guard */
 
 static struct {
     unsigned long total_allocs, total_frees;
     unsigned long live_bytes, live_count;
     unsigned long peak_bytes;
-    unsigned long overflow; /* arena 耗尽未跟踪数 */
+    unsigned long overflow; /* Untracked allocations due to arena exhaustion */
     unsigned seq;
 } st;
 
-static bt_accessor_t qmd_acc; /* dump 时 bt_load_memmap 用 (自回溯走 unw_backtrace,
-                                QNX8 上 BT_SELF accessor 初始化返回 EINVAL, 但
-                                bt_load_memmap 仍可用其默认 self 语义) */
+static bt_accessor_t
+    qmd_acc; /* Used by bt_load_memmap during dumps (self-backtraces use unw_backtrace;
+               BT_SELF accessor initialization returns EINVAL on QNX8, but
+               bt_load_memmap still works with its default self semantics) */
 
-/* ---------------------------------------------------------- 无 FILE 的输出 */
+/* ---------------------------------------------------------- Output without FILE */
 static void outf(int fd, const char *fmt, ...)
 {
     char buf[512];
@@ -123,7 +125,7 @@ static void outf(int fd, const char *fmt, ...)
         write(fd, buf, (size_t)n);
 }
 
-/* ------------------------------------------------------------------ 记录池 */
+/* ------------------------------------------------------------------ Record pool */
 static alloc_rec_t *rec_new(void)
 {
     if (qmd_freelist) {
@@ -151,7 +153,7 @@ static size_t ptr_hash(const void *p)
     return (size_t)(h >> 48) & (QMD_NBUCKETS - 1);
 }
 
-/* 调用者需持锁 */
+/* Caller must hold the lock */
 static void rec_insert(void *ptr, size_t sz, const bt_addr_t *pc, int n)
 {
     alloc_rec_t *r = rec_new();
@@ -175,7 +177,7 @@ static void rec_insert(void *ptr, size_t sz, const bt_addr_t *pc, int n)
         st.peak_bytes = st.live_bytes;
 }
 
-/* 调用者需持锁; 返回 1 表示确实在表中 */
+/* Caller must hold the lock; return 1 if the pointer was in the table */
 static int rec_remove(void *ptr)
 {
     size_t h = ptr_hash(ptr);
@@ -191,10 +193,10 @@ static int rec_remove(void *ptr)
             return 1;
         }
     }
-    return 0; /* 未跟踪的指针 (早于本库加载等) */
+    return 0; /* Untracked pointer (e.g. allocated before this library was loaded) */
 }
 
-/* -------------------------------------------------- BuildID 读取 (报告用) */
+/* -------------------------------------------------- BuildID reading (for reports) */
 static void read_buildid(const char *path, char *out, size_t outlen)
 {
     snprintf(out, outlen, "-");
@@ -236,8 +238,8 @@ out:
 }
 
 /* ------------------------------------------------------------------ dump */
-static volatile sig_atomic_t qmd_dump_flag; /* SIGUSR2 置位 */
-static int qmd_dumping;                     /* dump 重入防护 */
+static volatile sig_atomic_t qmd_dump_flag; /* Set by SIGUSR2 */
+static int qmd_dumping;                     /* Dump reentrancy guard */
 
 static int rec_cmp_size(const void *a, const void *b)
 {
@@ -253,7 +255,7 @@ static void qmd_dump(const char *trigger)
     if (qmd_dumping || !qmd_track)
         return;
     qmd_dumping = 1;
-    in_hook = 1; /* dump 内部的分配不跟踪 */
+    in_hook = 1; /* Do not track allocations made during the dump */
 
     char path[300];
     char pat[256];
@@ -271,7 +273,7 @@ static void qmd_dump(const char *trigger)
 
     pthread_mutex_lock(&qmd_lock);
 
-    /* 收集全部存活记录 (mmap 数组, 不与跟踪表交互), 按大小降序 */
+    /* Collect all live records (mmap array, bypassing the tracking table), largest first */
     size_t nrec = st.live_count;
     alloc_rec_t **arr = NULL;
     if (nrec) {
@@ -287,13 +289,13 @@ static void qmd_dump(const char *trigger)
             qsort(arr, m, sizeof(*arr), rec_cmp_size);
     }
 
-    /* 头部统计 */
+    /* Header statistics */
     outf(fd, "=== qmd %s leak report: pid %d time %lu trigger %s\n", QMD_VERSION, (int)getpid(),
          (unsigned long)time(NULL), trigger);
     outf(fd, "# stats allocs=%lu frees=%lu live=%lu bytes=%lu peak=%lu overflow=%lu\n",
          st.total_allocs, st.total_frees, st.live_count, st.live_bytes, st.peak_bytes, st.overflow);
 
-    /* 内存映射 (qbt 兼容格式, 供符号化) */
+    /* Memory map (qbt-compatible format for symbolization) */
     bt_memmap_t mm;
     memset(&mm, 0, sizeof(mm));
     int have_map = bt_load_memmap(&qmd_acc, &mm) == 0;
@@ -307,7 +309,7 @@ static void qmd_dump(const char *trigger)
         }
     }
 
-    /* 每条泄漏: qbt 兼容 frame 行 */
+    /* Each leak: qbt-compatible frame lines */
     for (size_t k = 0; k < m; k++) {
         alloc_rec_t *r = arr[k];
         outf(fd, "--- leak #%zu size=%lu tid=%u seq=%u\n", k + 1, (unsigned long)r->size, r->tid,
@@ -351,7 +353,8 @@ static void qmd_atexit_dump(void)
 static void qmd_sigusr2(int sig)
 {
     (void)sig;
-    qmd_dump_flag = 1; /* 异步信号安全: 仅置位, dump 延迟到下次分配 */
+    qmd_dump_flag =
+        1; /* Async-signal-safe: set only the flag; defer the dump until the next allocation */
 }
 
 static void check_dump_request(void)
@@ -362,7 +365,7 @@ static void check_dump_request(void)
     }
 }
 
-/* ------------------------------------------------------------------ 初始化 */
+/* ------------------------------------------------------------------ Initialization */
 static void parse_options(const char *s)
 {
     char buf[512];
@@ -440,7 +443,7 @@ __attribute__((constructor)) static void qmd_ctor(void)
     qmd_init();
 }
 
-/* -------------------------------------------------------------- 跟踪辅助 */
+/* -------------------------------------------------------------- Tracking helpers */
 static void track_alloc(void *p, size_t sz)
 {
     if (!p || !qmd_track)
@@ -448,7 +451,7 @@ static void track_alloc(void *p, size_t sz)
     bt_addr_t pc[QMD_MAX_BT];
     int n = 0;
     if (qmd_bt_depth > 0) {
-        /* 当前线程本地回溯 (libunwind), 不经 /proc attach */
+        /* Local backtrace of the current thread (libunwind), without /proc attach */
         n = unw_backtrace((void **)pc, qmd_bt_depth);
         if (n < 0)
             n = 0;
@@ -467,7 +470,7 @@ static void track_free(void *p)
     pthread_mutex_unlock(&qmd_lock);
 }
 
-/* ------------------------------------------------------------------ 拦截面 */
+/* ------------------------------------------------------------------ Interposed functions */
 void *malloc(size_t sz)
 {
     if (!qmd_inited)
@@ -568,7 +571,7 @@ void *memalign(size_t align, size_t sz)
 
 void *aligned_alloc(size_t align, size_t sz)
 {
-    return memalign(align, sz); /* libc 中二者等价 */
+    return memalign(align, sz); /* The two functions are equivalent in libc */
 }
 
 int posix_memalign(void **memptr, size_t align, size_t sz)

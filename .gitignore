@@ -1,7 +1,8 @@
-# 编译产物
+# Build artifacts
 /qnx_backtrace/qbt
 /qmd/libqmd.so
 /tests/build/
+/qnx_adb/build/
 
 # Python
 __pycache__/
@@ -11,14 +12,14 @@ __pycache__/
 .coverage
 htmlcov/
 
-# 编辑器和系统文件
+# Editor and system files
 .vscode/
 .idea/
 *.swp
 .DS_Store
 
-# 工具缓存
+# Tool caches
 .ruff_cache/
 
-# 本机的环境备注 (target 地址、SDK 路径), 不提交
+# Local environment notes (target addresses, SDK paths); do not commit
 /qnx_target.md

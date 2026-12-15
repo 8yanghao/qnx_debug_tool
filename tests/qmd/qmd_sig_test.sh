@@ -1,36 +1,37 @@
 #!/usr/bin/env bash
-# qmd_sig_test.sh — 验证 qmd 的 SIGUSR2 信号触发的泄漏报告
+# qmd_sig_test.sh — Verify qmd leak reports triggered by SIGUSR2
 #
-# 在 target 上后台启动 qmd_test_cxx 的循环泄漏模式 (默认每 5 秒泄漏一笔),
-# 连续发送 DUMPS 次 SIGUSR2, 每次取回报告并检查, 最后打印符号化后的泄漏信息。
+# Start qmd_test_cxx in leak-loop mode on the target (one leak every 5 seconds
+# by default). Send SIGUSR2 DUMPS times, retrieve and check each report, then
+# print the symbolized leak information.
 #
-# 检查项:
-#   1. 每次发信号后报告被重新写出, trigger 为 signal
-#   2. 测试程序的 stderr 打印了对应的 qmd 汇总行
-#   3. 报告中的泄漏条数逐次增加 (循环泄漏在累积)
-#   4. 发信号后测试进程仍在运行
-#   5. 符号化后的聚合结果里有循环泄漏的分配点 loop_leak()
+# Checks:
+#   1. Each signal rewrites the report with trigger set to signal.
+#   2. The test program writes the corresponding qmd summary to stderr.
+#   3. Leak counts increase as the loop accumulates allocations.
+#   4. The test process remains alive after each signal.
+#   5. Symbolized aggregation includes the loop_leak() allocation site.
 #
-# 用法:
-#   ./qmd_sig_test.sh [间隔秒数]     默认 5 (也可在 tests/ 或项目根目录下执行 make test-signal)
-# 环境变量:
-#   TARGET_HOST  target 登录地址, 例如 root@<target-ip> (必填)
-#   TARGET_PASS  登录密码 (必填)
-#   DUMPS        发送信号的次数 (默认 3)
+# Usage:
+#   ./qmd_sig_test.sh [interval-seconds]  Default: 5; or run make test-signal.
+# Environment:
+#   TARGET_HOST  Target login, for example root@<target-ip> (required)
+#   TARGET_PASS  Login password (required)
+#   DUMPS        Number of signals to send (default: 3)
 #
-# 运行前先在 qmd/ 下执行 make deploy, 再在 tests/ 下执行 make deploy。
-# 符号化时要按 BuildID 对上, 所以 target 上的 qmd_test_cxx 要和 host 上
-# tests/build/qmd_test_cxx 是同一次编译的产物。
+# First run make deploy in qmd/, then make deploy in tests/.
+# Symbolization requires matching BuildIDs: the target qmd_test_cxx and the
+# host tests/build/qmd_test_cxx must come from the same build.
 
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-REPO="$SCRIPT_DIR/../.."                          # 项目根目录
+REPO="$SCRIPT_DIR/../.."                          # Repository root
 SYMBOLIZE="$REPO/qnx_backtrace/qbt_symbolize.py"
-APP_ELF="$REPO/tests/build/qmd_test_cxx"          # host 上未 strip 的 ELF
+APP_ELF="$REPO/tests/build/qmd_test_cxx"          # Unstripped ELF on the host
 TARGET_HOST="${TARGET_HOST:?请先设置 TARGET_HOST, 例如: export TARGET_HOST=root@<target-ip>}"
 TARGET_PASS="${TARGET_PASS:?请先设置 TARGET_PASS}"
-# sshpass -e 从环境变量 SSHPASS 读密码
+# sshpass -e reads the password from SSHPASS
 export SSHPASS="$TARGET_PASS"
 BIN_DIR=/tmp
 INTERVAL="${1:-5}"
@@ -61,7 +62,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# ------------------------------------------------------------------ 启动
+# ------------------------------------------------------------------ Start
 
 case "$INTERVAL" in
     ''|*[!0-9]*) fail "间隔必须是正整数秒, 得到: $INTERVAL" ;;
@@ -74,7 +75,7 @@ target "test -f $BIN_DIR/libqmd.so && test -x $BIN_DIR/qmd_test_cxx" \
 
 workdir="$(mktemp -d)"
 
-# nohup: ssh 会话结束后进程继续运行; LD_PRELOAD 只作用于测试程序本身
+# nohup survives SSH disconnects; LD_PRELOAD applies only to the test program
 pid="$(target "cd $BIN_DIR && rm -f $BIN_DIR/qmd.*.txt $LOG $PIDFILE
          QMD_OPTIONS=leak_track,backtrace=16 LD_PRELOAD=$BIN_DIR/libqmd.so \
              nohup $BIN_DIR/qmd_test_cxx loop $INTERVAL >$LOG 2>&1 &
@@ -84,12 +85,12 @@ pid="$(target "cd $BIN_DIR && rm -f $BIN_DIR/qmd.*.txt $LOG $PIDFILE
 report="$BIN_DIR/qmd.$pid.txt"
 echo "测试程序已启动: pid $pid, 每 ${INTERVAL}s 泄漏一笔"
 
-# ------------------------------------------------------------------ 发信号并检查
+# --------------------------------------------------------- Signal and check
 
 leaks=0
 prev_leaks=0
 for i in $(seq 1 "$DUMPS"); do
-    # 报告延迟到下一次分配时写出, 所以最多等 (间隔 + 5) 秒
+    # Reports wait for the next allocation; allow up to (interval + 5) seconds
     limit=$((INTERVAL + 5))
     result="$(target "before=\$(grep '^# stats' $report 2>/dev/null)
               kill -USR2 $pid && waited=0
@@ -105,7 +106,7 @@ for i in $(seq 1 "$DUMPS"); do
               kill -0 $pid 2>/dev/null && echo alive=1 || echo alive=0")"
 
     eval "$result"
-    # waited / signal_dumps / stderr_lines / alive 由上面的 eval 赋值
+    # The eval above sets waited, signal_dumps, stderr_lines and alive
     # shellcheck disable=SC2154
     echo "第 $i 次信号: ${waited}s 后报告写出, 泄漏 $leaks 条"
 
@@ -119,7 +120,7 @@ done
 
 "${SCP[@]}" "$TARGET_HOST:$report" "$workdir/qmd_report.txt" || fail "取回报告失败"
 
-# ------------------------------------------------------------ 打印泄漏信息
+# --------------------------------------------------- Print leak information
 
 lib_args=()
 if [ -f "$APP_ELF" ]; then

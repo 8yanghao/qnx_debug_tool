@@ -19,7 +19,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      # 版本要和 CONTRIBUTING.md 里的一致
+      # Keep versions consistent with CONTRIBUTING.md
       - name: 安装检查工具
         run: python3 -m pip install ruff==0.17.6 black==26.12.0 clang-format==23.1.5
 
@@ -48,7 +48,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      # 单元测试只用标准库, 不需要安装依赖
+      # Unit tests use only the standard library; no dependencies to install
       - name: qbt_symbolize
         run: python3 -B -m unittest discover -s tests/qnx_backtrace -p 'test_*.py'
 

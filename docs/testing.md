@@ -1,5 +1,7 @@
 # 测试
 
+[简体中文](testing.md) | [English](testing.en.md)
+
 qnx_debug_tool 的测试代码都放在 `tests/` 下，各工具的目录里只放工具本身的源码。
 本文的命令都在项目根目录执行。
 

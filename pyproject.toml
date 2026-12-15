@@ -1,4 +1,4 @@
-# Python 代码风格配置 (black + ruff), 用法见 CONTRIBUTING.md
+# Python code style configuration (black + ruff); see CONTRIBUTING.md for usage
 [tool.black]
 line-length = 88
 target-version = ["py310"]
@@ -11,9 +11,9 @@ extend-exclude = ["tests/build"]
 [tool.ruff.lint]
 select = [
     "E",   # pycodestyle
-    "W",   # pycodestyle 警告
+    "W",   # pycodestyle warnings
     "F",   # pyflakes
-    "I",   # import 排序
+    "I",   # import sorting
     "B",   # bugbear
-    "UP",  # 现代的类型写法
+    "UP",  # Modern typing syntax
 ]

@@ -1,5 +1,7 @@
 # qmd — QNX 内存泄漏检测工具
 
+[简体中文](qmd.md) | [English](qmd.en.md)
+
 > 源码在 `qmd/`（`qmd.c`，编译产物 `libqmd.so`）。测试程序和测试用例见
 > [testing.md](testing.md)，工具集总览见[项目 README](../README.md)。
 > 本文对应 1.0.0 版，范围为 `leak_track` + `backtrace` 两种选项，`atexit` / `SIGUSR2`

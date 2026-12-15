@@ -1,9 +1,19 @@
 # 更新记录
 
+[简体中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
+
 本文件记录 qnx_debug_tool 各版本的变化，格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+
+### 新增
+
+- 中英文双语文档和语言切换导航；代码注释、文档字符串统一使用英文。
+
+- 精简 adb `qnx_adb`：QNX8 上的无认证 TCP connect、交互/非交互 shell，
+  接入统一 QNX 构建和部署；文档见 `docs/adb.md`。
+
 
 ### 变更
 

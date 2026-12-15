@@ -1,22 +1,22 @@
-# tests — qmd / qbt 的测试程序和测试用例
+# tests — Test programs and cases for qmd / qbt
 #
-# 测试程序编译到 build/ 目录, 部署到 target 的 /tmp。
+# Test programs are built in build/ and deployed to /tmp on target.
 #
-# 用法 (需先 source qnxsdp-env.sh, 并 export TARGET_HOST / TARGET_PASS):
-#   make               # 编译测试程序
-#   make deploy        # 编译 + 部署测试程序到 target
-#   make test-unit     # host 上的单元测试 (qbt_symbolize.py, qnx_ftrace.py), 不需要 target
-#   make test-qbt      # 在 target 上验证 qbt 的回溯和符号化 (4 个用例)
-#   make test-signal   # 在 target 上验证 qmd 的 SIGUSR2 泄漏报告
-#   make test          # 以上全部
+# Usage (first source qnxsdp-env.sh and export TARGET_HOST / TARGET_PASS):
+#   make               # Build test programs
+#   make deploy        # Build + deploy test programs to target
+#   make test-unit     # Host unit tests (qbt_symbolize.py, qnx_ftrace.py); no target needed
+#   make test-qbt      # Verify qbt backtraces and symbolization on target (4 cases)
+#   make test-signal   # Verify qmd SIGUSR2 leak reports on target
+#   make test          # All of the above
 #   make clean
 #
-# 上板测试要求 target 上已经部署过 qbt 和 libqmd.so:
-#   在 qnx_backtrace/ 和 qmd/ 下分别执行 make deploy
+# On-target tests require qbt and libqmd.so to be deployed already:
+#   Run make deploy in qnx_backtrace/ and qmd/, respectively
 
 include ../mk/qnx.mk
 
-# mk/qnx.mk 里的 check-env 排在前面, 这里重新指定默认目标
+# check-env appears first in mk/qnx.mk; override the default goal here
 .DEFAULT_GOAL := all
 
 BUILD       := build
@@ -24,9 +24,9 @@ BINS        := qmd_test qmd_test_cxx bt_self_test
 BIN_TARGETS := $(addprefix $(BUILD)/,$(BINS))
 TEST_DIRS   := qnx_backtrace qnx_ftrace
 
-# -O0: 防止 GCC 消除测试用的死分配
+# -O0: prevent GCC from eliminating unused test allocations
 CFLAGS_C   := -O0 -Wall -g
-# C++ 测试用 -O2 (接近真实程序)。不要加 -fomit-frame-pointer: 会让调用栈提前截断
+# Use -O2 for C++ tests (closer to real programs). Do not add -fomit-frame-pointer: it truncates call stacks
 CFLAGS_CXX := -O2 -Wall -g
 CFLAGS_SELF := -O0 -Wall -g
 
@@ -43,7 +43,7 @@ $(BUILD)/qmd_test: qmd/qmd_test.c | $(BUILD)
 $(BUILD)/qmd_test_cxx: qmd/qmd_test_cxx.cpp | $(BUILD)
 	$(CXX) $(CFLAGS_CXX) -o $@ $<
 
-# 验证当前线程自回溯 (unw_backtrace)
+# Verify local backtracing of the current thread (unw_backtrace)
 $(BUILD)/bt_self_test: qmd/bt_self_test.c | $(BUILD)
 	$(CC) $(CFLAGS_SELF) -o $@ $< -lunwind
 

@@ -1,5 +1,7 @@
 # QNX 平台备忘
 
+[简体中文](qnx-notes.md) | [English](qnx-notes.en.md)
+
 开发和验证这些工具时在 QNX SDP 8.0（aarch64le）上遇到的问题和结论。按主题分组，
 每条后面注明了相关工具或文档。
 

@@ -1,15 +1,15 @@
-# C / C++ 代码风格 (clang-format), 用法见 CONTRIBUTING.md
+# C / C++ code style (clang-format); see CONTRIBUTING.md for usage
 BasedOnStyle: LLVM
 IndentWidth: 4
 ColumnLimit: 100
-# 函数和类的左花括号另起一行, 其余与上一行对齐
+# Put opening braces for functions and classes on a new line; attach all others
 BreakBeforeBraces: Linux
 AllowShortFunctionsOnASingleLine: None
 AllowShortIfStatementsOnASingleLine: Never
 IndentCaseLabels: true
-# 行尾注释对齐
+# Align trailing comments
 AlignTrailingComments:
   Kind: Always
-# 连续的宏定义对齐; 保持 #include 的原有顺序
+# Align consecutive macro definitions; preserve the original #include order
 AlignConsecutiveMacros: Consecutive
 SortIncludes: Never
