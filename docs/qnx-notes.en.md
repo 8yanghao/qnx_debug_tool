@@ -1,4 +1,4 @@
-[English](qnx-notes.en.md) | [简体中文](qnx-notes.md)
+[English](qnx-notes.en.md) | [Chinese](qnx-notes.md)
 
 # QNX platform notes
 

@@ -1,6 +1,10 @@
-[English](qmd.en.md) | [简体中文](qmd.md)
+[English](qmd.en.md) | [Chinese](qmd.md)
 
 # qmd — QNX Memory Leak Detection Tool
+
+Output excerpts and diagnostic messages below are rendered in English for readability;
+current tools may still print the original-language messages. Numerical data, addresses,
+and identifiers are unchanged.
 
 > Source: `qmd/` (`qmd.c`, built as `libqmd.so`). For test programs and test cases, see
 > [testing.en.md](testing.en.md); for an overview of the toolset, see the [project README](../README.en.md).
@@ -186,8 +190,8 @@ Signal dumps are deferred because `qmd_dump` takes a lock and calls `mmap`/`open
 ### 3.1 Build and Deploy
 
 ```bash
-source <QNX SDP 根目录>/qnxsdp-env.sh
-export TARGET_HOST=root@<target-ip> TARGET_PASS=<密码>   # Target login information
+source <qnx-sdp-root>/qnxsdp-env.sh
+export TARGET_HOST=root@<target-ip> TARGET_PASS=<password>   # Target login information
 make -C qmd deploy     # Build libqmd.so and deploy it with runtime libraries to the target
 ```
 
@@ -270,7 +274,7 @@ Expected `live=16`: 11 records from the table above, plus 5 allocations from std
 
 #### Signal Trigger Test: Repeated Leaks + `qmd_sig_test.sh`
 
-`qmd_test_cxx loop [秒数]` first runs the tests above, then enters a `while (1)` loop, leaking 1024 bytes in `loop_leak()` every specified number of seconds (default 5 seconds). This is the only allocation in the loop, so a report triggered by `SIGUSR2` is deferred until the next leak:
+`qmd_test_cxx loop [seconds]` first runs the tests above, then enters a `while (1)` loop, leaking 1024 bytes in `loop_leak()` every specified number of seconds (default 5 seconds). This is the only allocation in the loop, so a report triggered by `SIGUSR2` is deferred until the next leak:
 
 ```bash
 # On target
@@ -316,8 +320,8 @@ The aggregation key is **the first frame in the call stack that neither belongs 
 C++ symbol names are demangled by default using the host's `c++filt` (`_Z11leak_stringv` is displayed as `leak_string()`). If `c++filt` is not installed on the host, or `--no-demangle` is specified, the original mangled names are shown. Example aggregation for the C++ program:
 
 ```
-==== qmd 泄漏聚合: 16 条泄漏, 16 个分配点, 4744 字节 ====
-  #     次数         字节  分配点 (首个非 qmd / operator new 帧)
+==== qmd leak aggregation: 16 leaks, 16 allocation sites, 4744 bytes ====
+  #    Count        Bytes  Allocation site (first frame outside qmd / operator new)
   4      1       400  qmd_test_cxx!leak_vector()+0x28
   5      1       256  qmd_test_cxx!leak_new_array()+0x10
   6      1       128  qmd_test_cxx!leak_ctor_throw()+0x14
@@ -348,11 +352,11 @@ python3 qnx_backtrace/qbt_symbolize.py --leaks --lib your-app=/path/to/your-app 
 
 If `libqmd.so` itself is not in the search path, it shows `[no elf]`; this does not affect the results. Add `--dir qmd` to show its function names.
 
-Measured aggregation for gawk (300,000 allocations):
+Measured aggregation for gawk (300,000 allocations), with headings rendered in English:
 
 ```
-==== qmd 泄漏聚合: 1079 条泄漏, 22 个分配点, 642837 字节 ====
-  #     次数         字节  分配点 (首个非 qmd 帧)
+==== qmd leak aggregation: 1079 leaks, 22 allocation sites, 642837 bytes ====
+  #    Count        Bytes  Allocation site (first frame outside qmd)
   1      1     288892  gawk!r_tree_eval+0xba0
   2    512     262144  gawk!format_tree+0x3c
   3    12      76800   gawk!more_nodes+0x14

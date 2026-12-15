@@ -1,6 +1,10 @@
-[English](qbt.en.md) | [简体中文](qbt.md)
+[English](qbt.en.md) | [Chinese](qbt.md)
 
 # qbt — QNX Process and Thread Backtrace Tool
+
+Output excerpts and diagnostic messages below are rendered in English for readability;
+current tools may still print the original-language messages. Numerical data, addresses,
+and identifiers are unchanged.
 
 Capture the call stacks of all threads in any process on QNX (SDP 8.0, aarch64le). The source is in `qnx_backtrace/` and consists of two components:
 
@@ -86,8 +90,8 @@ Module breakdown of `qbt_symbolize.py` (standard library only, no third-party de
 ### 3.1 Build and Deploy
 
 ```bash
-source <QNX SDP 根目录>/qnxsdp-env.sh
-export TARGET_HOST=root@<target-ip> TARGET_PASS=<密码>   # Target login information
+source <qnx-sdp-root>/qnxsdp-env.sh
+export TARGET_HOST=root@<target-ip> TARGET_PASS=<password>   # Target login information
 make -C qnx_backtrace deploy    # Build + deploy runtime libraries + install qbt at /tmp/qbt on target
 ```
 
@@ -203,9 +207,9 @@ Symbolized output and diagnostics:
 - All diagnostics go to stderr, so stdout can be redirected directly to a file:
 
 ```
----- qbt_symbolize 提示 ----
-  ELF 未找到: /data/var/tmp/qbt_test/qmd_test_cxx (no-elf) — 可用 --lib qmd_test_cxx=/path/to/elf 或 --dir 指定
-  5 帧已由 target 端解析, 跳过 (--re-resolve 可强制重解析)
+---- qbt_symbolize notes ----
+  ELF not found: /data/var/tmp/qbt_test/qmd_test_cxx (no-elf) — specify it with --lib qmd_test_cxx=/path/to/elf or --dir
+  5 frames resolved on the target; skipped (use --re-resolve to resolve again)
 ```
 
 The symbolizer only searches symbol tables. It provides function names and offsets within functions, not source file line numbers. For line numbers, use the SDK's `addr2line` with an ELF containing debug information (`-g`); the address is the offset shown in the stack frame:
@@ -213,9 +217,9 @@ The symbolizer only searches symbol tables. It provides function names and offse
 ```bash
 $QNX_HOST/usr/bin/ntoaarch64-addr2line -f -C -e tests/build/qmd_test_cxx 0x1a10 0x179c
 hold_inner(unsigned long) [clone .isra.0]
-<仓库路径>/tests/qmd/qmd_test_cxx.cpp:207
+<repo-root>/tests/qmd/qmd_test_cxx.cpp:207
 main
-<仓库路径>/tests/qmd/qmd_test_cxx.cpp:284
+<repo-root>/tests/qmd/qmd_test_cxx.cpp:284
 ```
 
 ### 3.5 Common Scenarios
@@ -245,9 +249,9 @@ python3 qnx_backtrace/qbt_symbolize.py --lib myapp=/build/myapp --lib libmine.so
 | `qbt: pid 1 (procnto) not supported` | Unwinding procnto is not supported |
 | `qbt: -c cannot apply to self` | `-p` refers to qbt itself; it cannot freeze itself |
 | `qbt: warning: some threads not stopped within 200ms, backtrace may be inconsistent` | Some threads have not stopped after 200 ms of freezing; this backtrace may be inconsistent. Try capturing again |
-| `(no backtrace: <错误>)` | Unwinding failed for this thread; the reason appears in parentheses |
-| `ELF 未找到: ...` | The module's ELF is not available on the host; specify it with `--lib` or `--dir` |
-| `BUILDID 不匹配` | The captured program and the host ELF are not from the same build; symbolize again with the matching ELF |
+| `(no backtrace: <error>)` | Unwinding failed for this thread; the reason appears in parentheses |
+| `ELF not found: ...` | The module's ELF is not available on the host; specify it with `--lib` or `--dir` |
+| `BUILDID mismatch` | The captured program and the host ELF are not from the same build; symbolize again with the matching ELF |
 | The stack ends after only one or two innermost frames | The code being unwound was built with `-fomit-frame-pointer`; do not use this option in debugging builds |
 
 The exit code is 1 if `-p` cannot find the process. During capture, the exit code is 1 only if the target is pid 1 or `/proc/<pid>/ctl` cannot be opened. Failures in `bt_init_accessor` or `bt_load_memmap` only print errors; the exit code remains 0. Specifying a nonexistent tid with `-t` produces no thread lines and exits with code 0.

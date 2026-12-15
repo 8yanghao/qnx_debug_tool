@@ -1,4 +1,4 @@
-[English](README.en.md) | [简体中文](README.md)
+[English](README.en.md) | [Chinese](README.md)
 
 # Documentation Index
 

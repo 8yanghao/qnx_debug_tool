@@ -1,4 +1,4 @@
-[English](CONTRIBUTING.en.md) | [简体中文](CONTRIBUTING.md)
+[English](CONTRIBUTING.en.md) | [Chinese](CONTRIBUTING.md)
 
 # Contributing
 
@@ -7,12 +7,12 @@
 | Tool | Purpose | Required |
 |------|---------|----------|
 | Python 3.10+ | `qbt_symbolize.py`, `qnx_ftrace.py`, and unit tests | Yes |
-| QNX SDP 8.0 | Cross-compile qbt, `libqmd.so`, adb, and test programs (`source <QNX SDP 根目录>/qnxsdp-env.sh`) | For builds and on-target tests |
+| QNX SDP 8.0 | Cross-compile qbt, `libqmd.so`, adb, and test programs (`source <qnx-sdp-root>/qnxsdp-env.sh`) | For builds and on-target tests |
 | `sshpass` | Deploy to the target | For deployment and on-target tests |
 | `make` | Build entry point | For builds |
 | ruff, black, clang-format, shellcheck | Style checks and formatting | Before committing |
 
-`<QNX SDP 根目录>` is a placeholder for the QNX SDP root directory.
+`<qnx-sdp-root>` is a placeholder for the QNX SDP root directory.
 Match the style-tool versions used by CI to avoid checks passing locally but
 failing in CI:
 
@@ -25,10 +25,10 @@ in code, scripts, documentation, or commit messages:
 
 ```bash
 export TARGET_HOST=root@<target-ip>
-export TARGET_PASS=<密码>
+export TARGET_PASS=<password>
 ```
 
-`<密码>` is a password placeholder.
+`<password>` is a password placeholder.
 
 ## Development Workflow
 
@@ -89,6 +89,9 @@ Additional conventions:
   translate or otherwise alter them as part of comment translation.
 - Keep the Chinese documentation and provide a sibling `.en.md` English version
   in the same directory. Keep both languages synchronized when changing usage.
+- Use English placeholders, navigation labels, diagrams, and sample messages in
+  English pages. Label translated output excerpts explicitly; do not present a
+  translation as verbatim tool output.
 - Place tests under the corresponding tool directory in `tests/`; tool
   directories contain only the tools' own source code.
 - Do not commit build artifacts (already covered by `.gitignore`). Keep C / C++

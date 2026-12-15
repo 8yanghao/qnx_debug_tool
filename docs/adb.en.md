@@ -1,4 +1,4 @@
-[English](adb.en.md) | [简体中文](adb.md)
+[English](adb.en.md) | [Chinese](adb.md)
 
 # Minimal adb for QNX8
 
@@ -18,7 +18,7 @@ This is an independent C implementation of a subset of the AOSP ADB protocol, wi
 Run from the repository root:
 
 ```sh
-source <QNX SDP 根目录>/qnxsdp-env.sh
+source <qnx-sdp-root>/qnxsdp-env.sh
 make qnx_adb
 ```
 

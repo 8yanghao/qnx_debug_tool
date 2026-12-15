@@ -1,4 +1,4 @@
-[English](qnx_ftrace.en.md) | [简体中文](qnx_ftrace.md)
+[English](qnx_ftrace.en.md) | [Chinese](qnx_ftrace.md)
 
 # qnx_ftrace — QNX scheduling trace tool (modeled on Linux ftrace)
 

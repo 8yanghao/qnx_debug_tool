@@ -1,6 +1,10 @@
-[English](testing.en.md) | [简体中文](testing.md)
+[English](testing.en.md) | [Chinese](testing.md)
 
 # Testing
+
+Output excerpts and diagnostic messages below are rendered in English for readability;
+current tools may still print the original-language messages. Numerical data, addresses,
+and identifiers are unchanged.
 
 All qnx_debug_tool test code lives under `tests/`; each tool's directory contains only the tool's own source.
 Run all commands in this document from the project root.
@@ -28,8 +32,8 @@ Test programs are built into `tests/build/` (not committed to the repository) an
 ## Running tests
 
 ```bash
-source <QNX SDP 根目录>/qnxsdp-env.sh
-export TARGET_HOST=root@<target-ip> TARGET_PASS=<密码>
+source <qnx-sdp-root>/qnxsdp-env.sh
+export TARGET_HOST=root@<target-ip> TARGET_PASS=<password>
 ```
 
 | Test | Command | Requires target | Contents |
@@ -77,17 +81,17 @@ The host's `tests/build/qmd_test_cxx` must come from the same build as the execu
 target. `make test-qbt` rebuilds and deploys every time, so the test itself ensures this. When the script
 exits (including on failure), it stops the test process and removes `/tmp/qbt_test` on the target.
 
-Actual output from case 2a (frames are `[?+0x0]` on the target after stripping, then gain function names after host-side resolution):
+English rendering of output captured in case 2a (frames are `[?+0x0]` on the target after stripping, then gain function names after host-side resolution):
 
 ```
-==== [stripped-f] target 上: qbt -p 13545492 -c -f ====
+==== [stripped-f] on target: qbt -p 13545492 -c -f ====
   #0  0x0000001c43f02a10 qmd_test_cxx+0x1a10 (map 0) [?+0x0]
   #1  0x0000001c43f02a48 qmd_test_cxx+0x1a48 (map 0) [?+0x0]
   #2  0x0000001c43f02a80 qmd_test_cxx+0x1a80 (map 0) [?+0x0]
   #3  0x0000001c43f0279c qmd_test_cxx+0x179c (map 0) [?+0x0]
   #4  0x0000001c43f02938 qmd_test_cxx+0x1938 (map 0) [?+0x0]
 
-==== [stripped-f] host 侧符号化 ====
+==== [stripped-f] host-side symbolization ====
   #0  0x0000001c43f02a10 qmd_test_cxx+0x1a10 (map 0) [?+0x0] -> hold_inner(unsigned long) [clone .isra.0]+0x30
   #1  0x0000001c43f02a48 qmd_test_cxx+0x1a48 (map 0) [?+0x0] -> hold_middle(unsigned long) [clone .isra.0]+0x18
   #2  0x0000001c43f02a80 qmd_test_cxx+0x1a80 (map 0) [?+0x0] -> hold_outer() [clone .isra.0]+0x20
@@ -114,20 +118,20 @@ can be passed as an argument: `tests/qmd/qmd_sig_test.sh 2`.
 | Process is not terminated | The test process still exists after the signal |
 | Correct allocation site | The symbolized aggregation includes `loop_leak(int)` |
 
-Measured output (5-second interval, showing only the relevant line for each test case):
+English rendering of measured output (5-second interval, showing only the relevant line for each test case):
 
 ```
-测试程序已启动: pid 7884820, 每 5s 泄漏一笔
-第 1 次信号: 1s 后报告写出, 泄漏 28 条
-第 2 次信号: 1s 后报告写出, 泄漏 29 条
-第 3 次信号: 1s 后报告写出, 泄漏 30 条
+Test program started: pid 7884820, one leak every 5s
+Signal 1: report written after 1s, 28 leaks
+Signal 2: report written after 1s, 29 leaks
+Signal 3: report written after 1s, 30 leaks
 
-==== 测试程序 stderr ====
+==== Test program stderr ====
 qmd: 28 leaks, 78872 bytes -> /tmp/qmd.7884820.txt (signal)
 qmd: 29 leaks, 79896 bytes -> /tmp/qmd.7884820.txt (signal)
 qmd: 30 leaks, 80920 bytes -> /tmp/qmd.7884820.txt (signal)
 
-==== 最后一份报告的泄漏聚合 (host 侧符号化) ====
+==== Leak aggregation from the last report (host-side symbolization) ====
   2      3       3072  qmd_test_cxx!loop_leak(int)+0x10
 ```
 

@@ -1,4 +1,4 @@
-[English](README.en.md) | [简体中文](README.md)
+[English](README.en.md) | [Chinese](README.md)
 
 # QNX Debug Tool
 
@@ -53,24 +53,24 @@ this repository:
 
 ```bash
 export TARGET_HOST=root@<target-ip>
-export TARGET_PASS=<密码>
+export TARGET_PASS=<password>
 ```
 
-Here and below, `<密码>` is a password placeholder. Deployment and on-target tests
+Here and below, `<password>` is a password placeholder. Deployment and on-target tests
 fail with an explanatory error if these two variables are not set.
 
 ## Quick Start
 
 ```bash
-source <QNX SDP 根目录>/qnxsdp-env.sh    # Export QNX_HOST / QNX_TARGET / qcc
-export TARGET_HOST=root@<target-ip> TARGET_PASS=<密码>
+source <qnx-sdp-root>/qnxsdp-env.sh    # Export QNX_HOST / QNX_TARGET / qcc
+export TARGET_HOST=root@<target-ip> TARGET_PASS=<password>
 
 make deploy        # Deploy runtime libraries + qbt + libqmd.so + adb + test programs
 make test-unit     # Host unit tests (no target required)
 make test          # Unit tests + on-target tests
 ```
 
-Replace `<QNX SDP 根目录>` with the QNX SDP root directory.
+Replace `<qnx-sdp-root>` with the QNX SDP root directory.
 
 ### Make Targets
 
@@ -152,12 +152,12 @@ Capture thread stacks for any process on the target using libbacktrace
 /tmp/qbt -p <pid> -c -f                 # Print function names on the target (if the ELF has symbols)
 
 # Symbolize on the host
-ssh root@<target-ip> "/tmp/qbt -p <进程名> -c" | python3 qnx_backtrace/qbt_symbolize.py
+ssh root@<target-ip> "/tmp/qbt -p <process-name> -c" | python3 qnx_backtrace/qbt_symbolize.py
 ```
 
-`<进程名>` is a process-name placeholder. `qbt_symbolize.py` locates ELF files with
+`<process-name>` is a process-name placeholder. `qbt_symbolize.py` locates ELF files with
 symbols in the SDK by module name and BuildID. For your own executables and shared
-libraries outside the SDK, use `--lib 名称=ELF 路径` (name = ELF path). The target ELF
+libraries outside the SDK, use `--lib NAME=ELF_PATH` (name = ELF path). The target ELF
 may be stripped; provide the same ELF from before stripping. Capturing pauses the
 process for about 0.2 s, with or without `-c`.
 
