@@ -10,6 +10,19 @@ This file records changes to qnx_debug_tool. Its format follows
 
 ### Added
 
+- Support multiple concurrent adb shells with independent workers and TCP
+  connections. Reap each session separately; disconnect/kill-server clean up all
+  sessions, while a single-session failure leaves other sessions unaffected.
+
+- Fall back through `/tmp`, `/var`, and the current directory for adb runtime
+  files, print failed paths and reasons, and keep server/client path selection
+  consistent. Show `QADB_RUNTIME_DIR` guidance and an override example in
+  `adb -h` and when no runtime directory can be used.
+
+- Add `root` to minimal adb: request Android's root service and reconnect with a
+  bounded timeout after adbd restarts, without new library dependencies. Return
+  a nonzero status on Android rejection or reconnection failure.
+
 - Bilingual Chinese/English documentation and language-switch navigation;
   standardized code comments and docstrings in English.
 - Minimal adb `qnx_adb`: unauthenticated TCP connect and interactive/non-interactive

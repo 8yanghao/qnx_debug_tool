@@ -23,9 +23,10 @@
 
 #define REQUEST_MAX 8192u
 #define FRAME_MAX   (16u * 1024u * 1024u)
-enum { OP_CONNECT = 1, OP_DISCONNECT, OP_SHELL, OP_DEVICES, OP_KILL };
+enum { OP_CONNECT = 1, OP_DISCONNECT, OP_SHELL, OP_DEVICES, OP_KILL, OP_ROOT };
 static char socket_path[sizeof(((struct sockaddr_un *)0)->sun_path)];
 static char lock_path[512];
+static char runtime_directory[512];
 static volatile sig_atomic_t stopping;
 
 static uint32_t get32(const unsigned char *p)
@@ -82,37 +83,158 @@ static void delay_ms(int ms)
     while (nanosleep(&t, &t) && errno == EINTR) {
     }
 }
-static int paths(void)
+static int local_connect(void);
+
+static void runtime_directory_hint(FILE *stream)
 {
-    char fallback[64];
-    const char *directory = getenv("QADB_RUNTIME_DIR");
-    struct stat st;
-    if (!directory || !*directory) {
-        snprintf(fallback, sizeof(fallback), "/tmp/qadb-%lu", (unsigned long)getuid());
-        directory = fallback;
-    }
+    fputs("Set QADB_RUNTIME_DIR to a writable absolute private directory owned by this user,\n"
+          "with mode 0700 and no symlink. For example:\n"
+          "  export QADB_RUNTIME_DIR=/path/to/private-dir\n"
+          "  ./adb connect HOST:PORT\n"
+          "Use the same QADB_RUNTIME_DIR for later commands that share the server.\n",
+          stream);
+}
+
+static int runtime_paths(const char *directory, int report)
+{
     if (directory[0] != '/') {
-        fprintf(stderr, "adb: QADB_RUNTIME_DIR must be an absolute path\n");
+        if (report)
+            fprintf(stderr, "adb: runtime directory '%s' must be an absolute path\n", directory);
         return -1;
     }
-    if (mkdir(directory, 0700) && errno != EEXIST) {
-        perror("adb: runtime directory");
-        return -1;
-    }
-    if (lstat(directory, &st) || !S_ISDIR(st.st_mode) || st.st_uid != getuid() ||
-        (st.st_mode & 077)) {
-        fprintf(stderr,
-                "adb: runtime directory must be owned by this user, mode 0700, not a symlink\n");
-        return -1;
-    }
-    if (snprintf(socket_path, sizeof(socket_path), "%s/server.sock", directory) >=
+    if (snprintf(runtime_directory, sizeof(runtime_directory), "%s", directory) >=
+            (int)sizeof(runtime_directory) ||
+        snprintf(socket_path, sizeof(socket_path), "%s/server.sock", directory) >=
             (int)sizeof(socket_path) ||
         snprintf(lock_path, sizeof(lock_path), "%s/server.lock", directory) >=
             (int)sizeof(lock_path)) {
-        fprintf(stderr, "adb: runtime directory path is too long\n");
+        if (report)
+            fprintf(stderr, "adb: runtime directory '%s' exceeds the IPC path limit\n", directory);
         return -1;
     }
     return 0;
+}
+
+static int private_directory(const char *directory, int report)
+{
+    struct stat st;
+    if (lstat(directory, &st)) {
+        if (report)
+            fprintf(stderr, "adb: cannot inspect runtime directory '%s': %s\n", directory,
+                    strerror(errno));
+        return -1;
+    }
+    if (!S_ISDIR(st.st_mode) || st.st_uid != getuid() || (st.st_mode & 077)) {
+        if (report)
+            fprintf(stderr,
+                    "adb: cannot use runtime directory '%s': must be owned by this user, "
+                    "mode 0700, and not a symlink\n",
+                    directory);
+        return -1;
+    }
+    return 0;
+}
+
+static int existing_runtime(const char *directory)
+{
+    int fd;
+    if (runtime_paths(directory, 0) || private_directory(directory, 0))
+        return -1;
+    fd = local_connect();
+    if (fd < 0)
+        return -1;
+    close(fd);
+    return 0;
+}
+
+static int prepare_runtime(const char *directory)
+{
+    char probe[sizeof(lock_path)];
+    int fd;
+    if (runtime_paths(directory, 1))
+        return -1;
+    if (mkdir(directory, 0700) && errno != EEXIST) {
+        fprintf(stderr, "adb: cannot create runtime directory '%s': %s\n", directory,
+                strerror(errno));
+        return -1;
+    }
+    if (private_directory(directory, 1))
+        return -1;
+    /* EEXIST alone does not prove that a read-only directory can host IPC files. */
+    if (snprintf(probe, sizeof(probe), "%s/.write-XXXXXX", directory) >= (int)sizeof(probe)) {
+        fprintf(stderr, "adb: runtime directory '%s' exceeds the write-probe path limit\n",
+                directory);
+        return -1;
+    }
+    fd = mkstemp(probe);
+    if (fd < 0) {
+        fprintf(stderr, "adb: cannot create runtime files in '%s': %s\n", directory,
+                strerror(errno));
+        return -1;
+    }
+    if (close(fd)) {
+        int saved = errno;
+        (void)unlink(probe);
+        fprintf(stderr, "adb: cannot close runtime probe in '%s': %s\n", directory,
+                strerror(saved));
+        return -1;
+    }
+    if (unlink(probe)) {
+        fprintf(stderr, "adb: cannot remove runtime probe in '%s': %s\n", directory,
+                strerror(errno));
+        return -1;
+    }
+    return 0;
+}
+
+static int paths(void)
+{
+    const char *override = getenv("QADB_RUNTIME_DIR");
+    const char *bases[3] = {"/tmp", "/var", NULL};
+    char candidates[3][sizeof(runtime_directory)];
+    char cwd[sizeof(runtime_directory)];
+    int cwd_error = 0;
+    if (override && *override) {
+        /* An explicit override identifies a separate instance; never silently switch it. */
+        if (existing_runtime(override) == 0)
+            return 0;
+        if (prepare_runtime(override) == 0)
+            return 0;
+        runtime_directory_hint(stderr);
+        return -1;
+    }
+    if (getcwd(cwd, sizeof(cwd)))
+        bases[2] = cwd;
+    else
+        cwd_error = errno;
+    for (int i = 0; i < 3; ++i) {
+        candidates[i][0] = 0;
+        if (!bases[i])
+            continue;
+        if (snprintf(candidates[i], sizeof(candidates[i]), "%s%sqadb-%lu", bases[i],
+                     bases[i][strlen(bases[i]) - 1] == '/' ? "" : "/",
+                     (unsigned long)getuid()) >= (int)sizeof(candidates[i])) {
+            candidates[i][0] = 0;
+            if (i == 2)
+                cwd_error = ENAMETOOLONG;
+        }
+    }
+    /* Find an existing fallback server before a recovered /tmp creates a new instance. */
+    for (int i = 0; i < 3; ++i)
+        if (*candidates[i] && existing_runtime(candidates[i]) == 0)
+            return 0;
+    for (int i = 0; i < 3; ++i) {
+        if (*candidates[i]) {
+            if (prepare_runtime(candidates[i]) == 0)
+                return 0;
+        } else if (i == 2) {
+            fprintf(stderr, "adb: cannot prepare current-directory runtime fallback: %s\n",
+                    strerror(cwd_error ? cwd_error : ENAMETOOLONG));
+        }
+    }
+    fprintf(stderr, "adb: no usable runtime directory in /tmp, /var or the current directory\n");
+    runtime_directory_hint(stderr);
+    return -1;
 }
 static void address(struct sockaddr_un *a)
 {
@@ -142,67 +264,76 @@ static void on_stop(int sig)
     (void)sig;
     stopping = 1;
 }
-static pid_t shell_pid;
-static int shell_peer_fd = -1;
-static int reap_shell(struct qadb_remote *remote, int brief_wait)
+struct shell_session {
+    pid_t pid;
+    int peer_fd;
+    struct shell_session *next;
+};
+static struct shell_session *shell_sessions;
+
+static void reap_shells(void)
 {
-    int status;
-    for (int i = 0; shell_pid && i <= (brief_wait ? 5 : 0); ++i) {
-        pid_t done = waitpid(shell_pid, &status, WNOHANG);
-        if (done == shell_pid || (done < 0 && errno != EINTR)) {
-            shell_pid = 0;
-            if (done < 0 || !WIFEXITED(status) || WEXITSTATUS(status)) {
-                qadb_close(remote);
-                if (shell_peer_fd >= 0)
-                    close(shell_peer_fd);
-                shell_peer_fd = -1;
-            }
-            break;
-        }
-        if (brief_wait)
-            delay_ms(10);
-    }
-    /*
-     * Keep a successful session's socket open until the CLI consumes EXIT and
-     * half-closes its input. Otherwise normal completion and cancellation are
-     * indistinguishable to a CLI paused on a full stdout pipe.
-     */
-    if (!shell_pid && shell_peer_fd >= 0) {
-        struct pollfd p = {shell_peer_fd, POLLIN, 0};
-        unsigned char discarded[4096];
-        for (int i = 0; i < 8 && poll(&p, 1, 0) > 0; ++i) {
-            ssize_t got = read(shell_peer_fd, discarded, sizeof(discarded));
-            if (got <= 0) {
-                if (got < 0 && errno == EINTR)
-                    continue;
-                close(shell_peer_fd);
-                shell_peer_fd = -1;
-                break;
+    struct shell_session **link = &shell_sessions;
+    while (*link) {
+        struct shell_session *session = *link;
+        if (session->pid) {
+            int status;
+            pid_t done = waitpid(session->pid, &status, WNOHANG);
+            if (done == session->pid || (done < 0 && errno != EINTR)) {
+                session->pid = 0;
+                if (done < 0 || !WIFEXITED(status) || WEXITSTATUS(status)) {
+                    close(session->peer_fd);
+                    session->peer_fd = -1;
+                }
             }
         }
+        /* Keep successful IPC alive until this CLI consumes EXIT and half-closes. */
+        if (!session->pid && session->peer_fd >= 0) {
+            struct pollfd p = {session->peer_fd, POLLIN, 0};
+            unsigned char discarded[4096];
+            for (int i = 0; i < 8 && poll(&p, 1, 0) > 0; ++i) {
+                ssize_t got = read(session->peer_fd, discarded, sizeof(discarded));
+                if (got <= 0) {
+                    if (got < 0 && errno == EINTR)
+                        continue;
+                    close(session->peer_fd);
+                    session->peer_fd = -1;
+                    break;
+                }
+            }
+        }
+        if (!session->pid && session->peer_fd < 0) {
+            *link = session->next;
+            free(session);
+        } else {
+            link = &session->next;
+        }
     }
-    return shell_pid != 0 || shell_peer_fd >= 0;
 }
+
 static void refresh_remote(struct qadb_remote *remote)
 {
     struct pollfd p = {remote->fd, POLLIN, 0};
-    /* No ADB traffic is valid without an active stream after the handshake. */
-    if (!shell_pid && remote->fd >= 0 && poll(&p, 1, 0) > 0 &&
+    /* Shell workers never read or write this idle control transport. */
+    if (remote->fd >= 0 && poll(&p, 1, 0) > 0 &&
         (p.revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)))
         qadb_close(remote);
 }
-static void stop_shell(struct qadb_remote *remote)
+
+static void stop_shells(struct qadb_remote *remote)
 {
-    if (shell_pid) {
-        /* The worker owns an ADB stream; cancellation invalidates its transport. */
-        kill(shell_pid, SIGKILL);
-        while (waitpid(shell_pid, NULL, 0) < 0 && errno == EINTR) {
-        }
-        shell_pid = 0;
+    while (shell_sessions) {
+        struct shell_session *session = shell_sessions;
+        shell_sessions = session->next;
+        if (session->pid)
+            kill(session->pid, SIGKILL);
+        if (session->peer_fd >= 0)
+            close(session->peer_fd);
+        if (session->pid)
+            while (waitpid(session->pid, NULL, 0) < 0 && errno == EINTR) {
+            }
+        free(session);
     }
-    if (shell_peer_fd >= 0)
-        close(shell_peer_fd);
-    shell_peer_fd = -1;
     qadb_close(remote);
 }
 
@@ -248,7 +379,7 @@ static int server(void)
         char request[REQUEST_MAX + 1], error[512], text[REQUEST_MAX + 64];
         uint32_t op, flags, size;
         int fd, rc;
-        (void)reap_shell(&remote, 0);
+        reap_shells();
         refresh_remote(&remote);
         rc = poll(&p, 1, 100);
         if (rc < 0 && errno == EINTR)
@@ -275,10 +406,11 @@ static int server(void)
             continue;
         }
         request[size] = 0;
-        (void)reap_shell(&remote, 0);
+        reap_shells();
         refresh_remote(&remote);
-        if ((op == OP_CONNECT || op == OP_SHELL) && reap_shell(&remote, 1)) {
-            reply(fd, "adb: another shell is active\n", 1);
+        if (shell_sessions && (op == OP_ROOT || (op == OP_CONNECT && strcmp(endpoint, request)))) {
+            reply(fd, "adb: active shells prevent root or switching devices; close them first\n",
+                  1);
             close(fd);
             continue;
         }
@@ -308,37 +440,72 @@ static int server(void)
                     reply(fd, "endpoint is not connected\n", 1);
                     break;
                 }
-                stop_shell(&remote);
+                stop_shells(&remote);
                 endpoint[0] = 0;
                 reply(fd, "disconnected\n", 0);
                 break;
-            case OP_SHELL:
+            case OP_SHELL: {
+                struct shell_session *session;
                 if (remote.fd < 0) {
                     reply(fd, "adb: no device connected\n", 1);
                     break;
                 }
+                session = calloc(1, sizeof(*session));
+                if (!session) {
+                    reply(fd, "adb: cannot allocate shell session\n", 1);
+                    break;
+                }
                 timeout_fd(fd, 0);
-                shell_pid = fork();
-                if (shell_pid < 0) {
-                    shell_pid = 0;
+                session->pid = fork();
+                if (session->pid < 0) {
+                    free(session);
                     reply(fd, "adb: cannot start shell worker\n", 1);
                     break;
                 }
-                if (!shell_pid) {
+                if (!session->pid) {
+                    struct qadb_remote shell_remote = {.fd = -1};
+                    struct shell_session *other;
                     int result;
                     close(listen_fd);
                     close(lock_fd);
+                    qadb_close(&remote);
+                    /* A sibling must not keep another session's IPC socket alive. */
+                    for (other = shell_sessions; other; other = other->next)
+                        if (other->peer_fd >= 0)
+                            close(other->peer_fd);
+                    free(session);
                     signal(SIGTERM, SIG_DFL);
                     signal(SIGINT, SIG_DFL);
-                    result = qadb_shell(&remote, fd, request, flags != 0, error, sizeof(error));
+                    /* Never let parallel workers share an ADB packet stream. */
+                    result = qadb_connect(&shell_remote, endpoint, error, sizeof(error));
+                    if (!result)
+                        result = qadb_shell(&shell_remote, fd, request, flags != 0, error,
+                                            sizeof(error));
                     if (result)
                         reply(fd, error, 1);
+                    qadb_close(&shell_remote);
                     close(fd);
-                    close(remote.fd);
                     _exit(result ? 1 : 0);
                 }
-                shell_peer_fd = fd;
+                session->peer_fd = fd;
+                session->next = shell_sessions;
+                shell_sessions = session;
                 fd = -1;
+                break;
+            }
+            case OP_ROOT:
+                if (size || flags) {
+                    reply(fd, "adb: root takes no arguments\n", 1);
+                    break;
+                }
+                if (remote.fd < 0) {
+                    reply(fd, "adb: no device connected\n", 1);
+                    break;
+                }
+                rc = qadb_root(&remote, endpoint, text, 1024, error, sizeof(error));
+                if (*text)
+                    (void)frame(fd, 1, text, strlen(text));
+                reply(fd, rc ? error : "", rc ? 1 : 0);
                 break;
             case OP_DEVICES:
                 snprintf(text, sizeof(text), "List of devices attached\n%s%s\n",
@@ -346,7 +513,7 @@ static int server(void)
                 reply(fd, text, 0);
                 break;
             case OP_KILL:
-                stop_shell(&remote);
+                stop_shells(&remote);
                 close(listen_fd);
                 unlink(socket_path);
                 close(lock_fd);
@@ -360,7 +527,7 @@ static int server(void)
         if (fd >= 0)
             close(fd);
     }
-    stop_shell(&remote);
+    stop_shells(&remote);
     close(listen_fd);
     unlink(socket_path);
     close(lock_fd);
@@ -391,6 +558,9 @@ static int start_server(const char *program)
             if (null_fd > 2)
                 close(null_fd);
         }
+        /* Pin the selected absolute path across exec and later filesystem changes. */
+        if (setenv("QADB_RUNTIME_DIR", runtime_directory, 1))
+            _exit(1);
         execlp(program, program, "--server", (char *)NULL);
         _exit(127);
     }
@@ -648,8 +818,15 @@ static void usage(void)
          "       adb disconnect [HOST:PORT]\n"
          "       adb devices\n"
          "       adb shell [-T|-t] [COMMAND ...]\n"
+         "       adb root\n"
          "       adb kill-server\n"
-         "One device; one active shell. No USB, AUTH, TLS, pairing or file transfer.");
+         "       adb -h | --help | help\n"
+         "One device; multiple concurrent shells. No USB, AUTH, TLS, pairing or file transfer.\n"
+         "\nEnvironment:\n"
+         "  QADB_RUNTIME_DIR  Absolute private IPC directory; an explicit override is strict.\n"
+         "                    Otherwise try /tmp/qadb-UID, /var/qadb-UID, then ./qadb-UID.\n"
+         "  QADB_TIMEOUT_MS   Network/protocol stall timeout in milliseconds (default: 5000).\n");
+    runtime_directory_hint(stdout);
 }
 int main(int argc, char **argv)
 {
@@ -659,7 +836,8 @@ int main(int argc, char **argv)
     char command[REQUEST_MAX + 1];
     int fd, result, pty = 0;
     signal(SIGPIPE, SIG_IGN);
-    if (argc == 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "help"))) {
+    if (argc == 2 &&
+        (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help") || !strcmp(argv[1], "help"))) {
         usage();
         return 0;
     }
@@ -682,6 +860,8 @@ int main(int argc, char **argv)
         op = OP_DEVICES;
     else if (!strcmp(argv[1], "kill-server") && argc == 2)
         op = OP_KILL;
+    else if (!strcmp(argv[1], "root") && argc == 2)
+        op = OP_ROOT;
     else if (!strcmp(argv[1], "shell")) {
         int first = 2, forced = -1;
         size_t used = 0;
@@ -731,6 +911,9 @@ int main(int argc, char **argv)
         close(fd);
         return 1;
     }
+    /* root has two independently bounded network phases; avoid a shorter IPC timeout. */
+    if (op == OP_ROOT)
+        timeout_fd(fd, 0);
     result = op == OP_SHELL ? shell_client(fd, pty) : receive_output(fd);
     close(fd);
     return result;

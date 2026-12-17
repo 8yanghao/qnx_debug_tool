@@ -1,4 +1,4 @@
-# Minimal QNX8 adb: unauthenticated TCP connect + shell.
+# Minimal QNX8 adb: unauthenticated TCP connect, shell and root.
 include ../mk/qnx.mk
 .DEFAULT_GOAL := all
 

@@ -34,9 +34,9 @@ export TARGET_PASS=<密码>
 ## 提交前检查
 
 ```bash
-make format       # 自动整理 Python / C / C++ 代码格式
+make format       # Automatically format Python / C / C++ code
 make lint         # ruff, black, clang-format, shellcheck
-make test-unit    # 单元测试, 不需要 target
+make test-unit    # Unit tests; no target required
 ```
 
 有 QNX SDK 和 target 时，再运行上板测试：

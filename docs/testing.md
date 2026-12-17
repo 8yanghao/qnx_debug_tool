@@ -11,16 +11,16 @@ qnx_debug_tool 的测试代码都放在 `tests/` 下，各工具的目录里只�
 tests/
 ├── Makefile
 ├── qmd/
-│   ├── qmd_test.c        # C 测试程序: 4 处故意泄漏 + 200 轮正常分配释放
-│   ├── qmd_test_cxx.cpp  # C++ 测试程序: 8 种泄漏写法; loop 模式循环泄漏; hold 模式停在固定调用链
-│   ├── bt_self_test.c    # 验证当前线程自回溯 (unw_backtrace)
-│   └── qmd_sig_test.sh   # qmd: SIGUSR2 触发泄漏报告的集成测试 (需要 target)
+│   ├── qmd_test.c        # C tests: 4 deliberate leaks + 200 normal allocation/free cycles
+│   ├── qmd_test_cxx.cpp  # C++ tests: 8 leak patterns; loop leaks repeatedly; hold waits in a fixed call chain
+│   ├── bt_self_test.c    # Verify current-thread unwinding with unw_backtrace
+│   └── qmd_sig_test.sh   # qmd SIGUSR2 leak-report integration test (target required)
 ├── qnx_backtrace/
-│   ├── qbt_test.sh       # qbt: 回溯 + 符号化的集成测试, 4 个用例 (需要 target)
-│   ├── test_qbt_symbolize.py   # qbt_symbolize.py 的单元测试 (17 个)
-│   └── testdata/io-sock_backtrace.txt   # 多线程抓取样例 (io-sock, 39 个线程)
+│   ├── qbt_test.sh       # qbt backtrace/symbolization integration tests: 4 cases (target required)
+│   ├── test_qbt_symbolize.py   # qbt_symbolize.py unit tests (17 cases)
+│   └── testdata/io-sock_backtrace.txt   # Multithreaded capture sample (io-sock, 39 threads)
 └── qnx_ftrace/
-    └── test_qnx_ftrace.py      # qnx_ftrace.py 的单元测试 (15 个)
+    └── test_qnx_ftrace.py      # qnx_ftrace.py unit tests (15 cases)
 ```
 
 测试程序编译到 `tests/build/`（不提交到仓库），部署到 target 的 `/tmp`。

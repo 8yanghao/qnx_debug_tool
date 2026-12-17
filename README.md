@@ -14,7 +14,7 @@
 |------|----------|------|----------|
 | **qbt** | target | 抓取任意进程所有线程的调用栈（`-c` 冻结快照，输出 `模块+偏移` 和 BuildID） | [docs/qbt.md](docs/qbt.md) |
 | **qbt_symbolize.py** | host | 把 qbt 输出、qmd 泄漏报告解析成 `函数+偏移`，并能聚合泄漏 | [docs/qbt.md](docs/qbt.md) |
-| **adb** | target（QNX） | 无认证 TCP 连接 Android，支持交互 shell、远程命令和退出码 | [docs/adb.md](docs/adb.md) |
+| **adb** | target（QNX） | 无认证 TCP 连接 Android，支持交互 shell、远程命令、退出码和 adb root | [docs/adb.md](docs/adb.md) |
 | **qmd** | target（LD_PRELOAD） | 内存泄漏检测：记录每笔分配的调用栈，退出或收到 SIGUSR2 时输出报告 | [docs/qmd.md](docs/qmd.md) |
 | **qnx_ftrace** | host | 把 `tracelogger` 抓的内核 trace（.kev）转成 ftrace 风格的调度报告 | [docs/qnx_ftrace.md](docs/qnx_ftrace.md) |
 
@@ -25,19 +25,19 @@ host 上用带符号的同一份 ELF 解析。
 
 ```
 qnx_debug_tool/
-├── qnx_backtrace/        # qbt 进程线程回溯
-│   ├── qbt.c             #   target 端工具 (libbacktrace BT_PROCESS)
-│   └── qbt_symbolize.py  #   host 端符号化 / qmd 泄漏聚合
-├── qnx_adb/              # 精简 adb：无认证 TCP connect + shell
-│   └── src/              #   TCP/ADB 协议、后台服务、终端适配
-├── qmd/                  # qmd 内存泄漏检测
-│   └── qmd.c             #   libqmd.so 拦截库
-├── qnx_ftrace/           # qnx_ftrace 调度 trace 分析
-│   └── qnx_ftrace.py     #   host 端 .kev 解析器
-├── tests/                # 测试程序、集成测试脚本、单元测试
-├── docs/                 # 各工具的详细文档
-├── mk/qnx.mk             # 各 Makefile 的公共部分 (工具链、部署命令)
-└── Makefile              # 顶层入口
+├── qnx_backtrace/        # qbt process/thread backtraces
+│   ├── qbt.c             #   Target tool (libbacktrace BT_PROCESS)
+│   └── qbt_symbolize.py  #   Host symbolization / qmd leak aggregation
+├── qnx_adb/              # Minimal adb: unauthenticated TCP connect + shell + root
+│   └── src/              #   TCP/ADB protocol, background server, terminal support
+├── qmd/                  # qmd memory leak detection
+│   └── qmd.c             #   libqmd.so interposition library
+├── qnx_ftrace/           # qnx_ftrace scheduling trace analysis
+│   └── qnx_ftrace.py     #   Host .kev parser
+├── tests/                # Test programs, integration scripts, unit tests
+├── docs/                 # Detailed tool documentation
+├── mk/qnx.mk             # Shared Makefile settings (toolchain, deployment commands)
+└── Makefile              # Top-level entry point
 ```
 
 ## 环境要求
@@ -60,12 +60,12 @@ export TARGET_PASS=<密码>
 ## 快速开始
 
 ```bash
-source <QNX SDP 根目录>/qnxsdp-env.sh    # 导出 QNX_HOST / QNX_TARGET / qcc
+source <QNX SDP 根目录>/qnxsdp-env.sh    # Export QNX_HOST / QNX_TARGET / qcc
 export TARGET_HOST=root@<target-ip> TARGET_PASS=<密码>
 
-make deploy        # 部署运行时库 + qbt + libqmd.so + adb + 测试程序到 target
-make test-unit     # host 上的单元测试 (不需要 target)
-make test          # 单元测试 + 上板测试
+make deploy        # Deploy runtime libraries + qbt + libqmd.so + adb + test programs
+make test-unit     # Host unit tests (no target required)
+make test          # Unit tests + on-target tests
 ```
 
 ### Make 目标
@@ -91,23 +91,26 @@ qbt 依赖的 `libbacktrace.so.1`、`libunwind-*` 不在 target 的 boot 镜像�
 
 ### adb — 从 QNX 连接 Android
 
-Android 侧需预先开启传统 TCP adbd、关闭认证并支持 `shell_v2`。
+Android 侧需预先开启传统 TCP adbd 并关闭认证；shell 需要 `shell_v2`，root 需要 Android 构建允许提权。
 
 ```sh
-# host 上编译；配置 TARGET_HOST / TARGET_PASS 后可单独部署
+# Build on the host; configure TARGET_HOST / TARGET_PASS for deployment
 make qnx_adb
 make -C qnx_adb deploy-bin
 
-# QNX target 上
+# On the QNX target
+/tmp/adb -h
 /tmp/adb connect <Android-IP>:5555
 /tmp/adb shell
 /tmp/adb shell uname -a
+/tmp/adb root             # Restart adbd as root if Android permits it, then reconnect automatically
+/tmp/adb shell id
 /tmp/adb disconnect
 /tmp/adb kill-server
 ```
 
 只依赖 QNX 的 libc、libsocket 和编译器运行库；不支持 USB、认证、TLS、配对、
-push/pull 或 install。单设备、单活动 shell，无认证连接只用于隔离开发网络。
+push/pull 或 install。单设备、多个并发 shell，无认证连接只用于隔离开发网络。
 模拟器经 PC TCP 代理联调的方法见 [docs/adb.md](docs/adb.md)。
 
 ### qmd — 内存泄漏检测
@@ -116,11 +119,11 @@ LD_PRELOAD 预加载 `libqmd.so`，拦截 malloc 家族，记录每笔分配的�
 进程退出或收到 SIGUSR2 时输出泄漏报告。
 
 ```bash
-# target 上: 基本用法 (退出时自动输出报告)
+# On the target: report automatically at exit
 LD_PRELOAD=/tmp/libqmd.so QMD_OPTIONS="leak_track,backtrace=16,verbose" ./your-app
 
-# 常驻进程: 随时抓快照 (在下一次分配时执行, 进程不中断)
-kill -USR2 <pid>          # stderr 打印: qmd: N leaks, M bytes -> /tmp/qmd.<pid>.txt (signal)
+# Long-running process: request a snapshot at the next allocation without stopping
+kill -USR2 <pid>          # stderr: qmd: N leaks, M bytes -> /tmp/qmd.<pid>.txt (signal)
 ```
 
 在 host 上取回报告并聚合，按分配点合并次数和字节数：
@@ -135,13 +138,13 @@ python3 qnx_backtrace/qbt_symbolize.py --leaks --top 20 --stacks qmd.<pid>.txt
 在 target 上抓任意进程的线程调用栈（libbacktrace `BT_PROCESS` 模式）。
 
 ```bash
-# target 上
-/tmp/qbt -p <pid|name> -c               # 冻结快照 (SIGSTOP → 回溯 → SIGCONT)
-/tmp/qbt -p <pid> -m                    # 只看内存映射
-/tmp/qbt -p <pid> -n 5 -i 1000          # 采样 5 次, 间隔 1s
-/tmp/qbt -p <pid> -c -f                 # 在 target 上直接打印函数名 (ELF 有符号时)
+# On the target
+/tmp/qbt -p <pid|name> -c               # Frozen snapshot (SIGSTOP -> backtrace -> SIGCONT)
+/tmp/qbt -p <pid> -m                    # Show memory mappings only
+/tmp/qbt -p <pid> -n 5 -i 1000          # Take 5 samples at 1s intervals
+/tmp/qbt -p <pid> -c -f                 # Print function names on target when the ELF has symbols
 
-# host 侧符号化
+# Symbolize on the host
 ssh root@<target-ip> "/tmp/qbt -p <进程名> -c" | python3 qnx_backtrace/qbt_symbolize.py
 ```
 
@@ -152,7 +155,7 @@ strip 之前的同一份 ELF 即可。抓取时目标进程会停顿约 0.2 s（
 ### qnx_ftrace — 调度 trace 分析
 
 ```bash
-ssh root@<target-ip> "tracelogger -w -s 3 -f /tmp/sched.kev"    # target 上抓取 (必须 -w)
+ssh root@<target-ip> "tracelogger -w -s 3 -f /tmp/sched.kev"    # Capture on the target; -w is required
 scp root@<target-ip>:/tmp/sched.kev .
 python3 qnx_ftrace/qnx_ftrace.py sched.kev --wakeup
 ```
@@ -166,8 +169,8 @@ python3 qnx_ftrace/qnx_ftrace.py sched.kev --wakeup
 各测试覆盖的内容见 [docs/testing.md](docs/testing.md)。
 
 ```bash
-make test-unit     # qbt_symbolize.py 17 个 + qnx_ftrace 15 个用例
-make test          # 另加 qbt 上板测试 (4 个用例) 和 qmd SIGUSR2 触发测试
+make test-unit     # qbt_symbolize.py: 17 cases; qnx_ftrace: 15 cases
+make test          # Also run qbt target tests (4 cases) and qmd SIGUSR2-triggered tests
 ```
 
 ## 文档

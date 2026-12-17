@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Single-device, single-stream, unauthenticated ADB transport. */
+/* One unauthenticated ADB stream per transport; concurrent shells own separate transports. */
 struct qadb_remote {
     int fd;
     uint32_t version;
@@ -15,6 +15,16 @@ struct qadb_remote {
 /* Connect and CNXN handshake. On failure, remote->fd is -1. */
 int qadb_connect(struct qadb_remote *remote, const char *endpoint, char *error, size_t error_size);
 void qadb_close(struct qadb_remote *remote);
+
+/*
+ * Request Android's root: service and return its plain-text response.
+ * Return 0 when already root or when restart and reconnection succeeded; -1
+ * means rejection, protocol failure or reconnection timeout. No local privilege
+ * change is made. A clean rejection keeps the transport; I/O failures close it.
+ * Each of the request and reconnection phases uses QADB_TIMEOUT_MS.
+ */
+int qadb_root(struct qadb_remote *remote, const char *endpoint, char *response, size_t capacity,
+              char *error, size_t error_size);
 
 /*
  * Serve one shell over local_fd. Local frames use the shell-v2 layout:

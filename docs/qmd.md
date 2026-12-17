@@ -103,17 +103,17 @@ BuildID，`qbt_symbolize.py` 据此在 SDK 中找到同一份 ELF，把地址翻
 
 ```c
 typedef struct alloc_rec {
-    struct alloc_rec *hnext;        /* 同一哈希桶内的链 */
-    struct alloc_rec *fnext;        /* 空闲记录链 */
+    struct alloc_rec *hnext;        /* Chain within the same hash bucket */
+    struct alloc_rec *fnext;        /* Free-record chain */
     void   *ptr;
     size_t  size;
-    unsigned tid, seq;              /* pthread_self() 值, 全局分配序号 */
+    unsigned tid, seq;              /* pthread_self() value and global allocation sequence */
     int     nframes;
-    bt_addr_t pc[QMD_MAX_BT];       /* 最多 32 帧 */
+    bt_addr_t pc[QMD_MAX_BT];       /* Up to 32 frames */
 } alloc_rec_t;
 
-#define QMD_NBUCKETS  (1u << 16)    /* 65536 个桶, 512 KB */
-#define QMD_RECBLOCK  4096          /* 每个记录块 4096 条 */
+#define QMD_NBUCKETS  (1u << 16)    /* 65536 buckets, 512 KB */
+#define QMD_RECBLOCK  4096          /* 4096 records per block */
 ```
 
 - **不使用 malloc**：哈希桶数组、记录块、dump 时的临时指针数组全部来自
@@ -227,8 +227,8 @@ QNX 8 上工作正常，所以报告的模块映射仍然由它提供。
 
 ```bash
 source <QNX SDP 根目录>/qnxsdp-env.sh
-export TARGET_HOST=root@<target-ip> TARGET_PASS=<密码>   # target 的登录信息
-make -C qmd deploy     # 编译 libqmd.so, 连同运行时库部署到 target
+export TARGET_HOST=root@<target-ip> TARGET_PASS=<密码>   # Target login information
+make -C qmd deploy     # Build libqmd.so and deploy it with runtime libraries to target
 ```
 
 `make deploy` 做两件事：把 SDK 中的 `libbacktrace.so.1`、`libunwind-nto.so.0`、
@@ -247,10 +247,10 @@ qcc -Vgcc_ntoaarch64le -shared -fPIC -O2 -Wall -g -o libqmd.so qmd.c -lbacktrace
 ### 3.2 运行
 
 ```bash
-# target 上：退出时输出报告
+# On the target: report at exit
 LD_PRELOAD=/tmp/libqmd.so QMD_OPTIONS="leak_track,backtrace=16,verbose" ./your-app
 
-# 常驻进程：抓一次当前存活分配的快照（进程不中断）
+# Long-running process: snapshot live allocations without stopping
 kill -USR2 <pid>
 ```
 
@@ -288,7 +288,7 @@ cat /tmp/qmd.*.txt
 
 ```bash
 LD_PRELOAD=/tmp/libqmd.so QMD_OPTIONS="leak_track" /tmp/qmd_test 30 &
-kill -USR2 $!      # 一秒内写出报告，trigger 为 signal，进程继续运行
+kill -USR2 $!      # Write a report within one second with trigger=signal; keep running
 ```
 
 #### C++ 程序：`qmd_test_cxx`
@@ -322,9 +322,9 @@ LD_PRELOAD=/tmp/libqmd.so QMD_OPTIONS="leak_track,backtrace=16" /tmp/qmd_test_cx
 这一处分配，所以 `SIGUSR2` 触发的报告会延迟到下一次泄漏时写出：
 
 ```bash
-# target 上
+# On the target
 LD_PRELOAD=/tmp/libqmd.so QMD_OPTIONS="leak_track,backtrace=16" /tmp/qmd_test_cxx loop &
-kill -USR2 <pid>       # 测试程序的 stderr 打印: qmd: N leaks, M bytes -> /tmp/qmd.<pid>.txt (signal)
+kill -USR2 <pid>       # Test stderr: qmd: N leaks, M bytes -> /tmp/qmd.<pid>.txt (signal)
 ```
 
 测试脚本 `tests/qmd/qmd_sig_test.sh` 在 host 上把这套流程做成测试用例：在 target 上后台启动循环
@@ -332,9 +332,9 @@ kill -USR2 <pid>       # 测试程序的 stderr 打印: qmd: N leaks, M bytes ->
 stderr 和符号化后的泄漏聚合。
 
 ```bash
-make -C qmd deploy       # 部署 libqmd.so
-make -C tests deploy     # 保证 target 上和 host 上的 qmd_test_cxx 是同一次编译的产物
-make -C tests test-signal    # 等价于 tests/qmd/qmd_sig_test.sh, 可用参数指定间隔: tests/qmd/qmd_sig_test.sh 2
+make -C qmd deploy       # Deploy libqmd.so
+make -C tests deploy     # Use qmd_test_cxx from the same build on target and host
+make -C tests test-signal    # Equivalent to tests/qmd/qmd_sig_test.sh; set the interval with: tests/qmd/qmd_sig_test.sh 2
 ```
 
 检查项和实测输出见 [testing.md](testing.md#qmd-信号触发测试)。
@@ -354,16 +354,16 @@ make -C tests test-signal    # 等价于 tests/qmd/qmd_sig_test.sh, 可用参数
 ### 3.4 符号化与聚合（host 侧）
 
 ```bash
-# 取回报告
+# Retrieve the report
 scp root@<target-ip>:/tmp/qmd.<pid>.txt .
 
-# 全量符号化：每条泄漏的每一帧
+# Symbolize every frame of every leak
 python3 qnx_backtrace/qbt_symbolize.py qmd.<pid>.txt
 
-# 聚合视图：按分配点合并次数和字节数，默认取前 20 个点
+# Aggregate counts and bytes by allocation site; show the top 20 by default
 python3 qnx_backtrace/qbt_symbolize.py --leaks --top 20 qmd.<pid>.txt
 
-# 聚合视图 + 每个分配点打印一条样例调用栈
+# Aggregate and print one sample stack per allocation site
 python3 qnx_backtrace/qbt_symbolize.py --leaks --stacks qmd.<pid>.txt
 ```
 
@@ -394,7 +394,7 @@ python3 qnx_backtrace/qbt_symbolize.py --leaks \
     --lib your-app=/path/unstripped/your-app \
     --lib libfoo.so=/path/unstripped/libfoo.so qmd.<pid>.txt
 
-# 或者直接用 SDK 的 addr2line，偏移就是 ELF 虚拟地址
+# Or use SDK addr2line directly; the offset is the ELF virtual address
 ntoaarch64-addr2line -f -C -e /path/unstripped/libfoo.so 0x620
 ```
 

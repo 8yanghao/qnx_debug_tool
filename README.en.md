@@ -14,7 +14,7 @@ Process debugging tools for QNX SDP 8.0 (aarch64le) targets. Current version:
 |------|---------|---------|---------------|
 | **qbt** | Target | Capture stacks for all threads in any process (`-c` freezes a snapshot); output module + offset and BuildID | [docs/qbt.en.md](docs/qbt.en.md) |
 | **qbt_symbolize.py** | Host | Symbolize qbt output and qmd leak reports as function + offset; aggregate leaks | [docs/qbt.en.md](docs/qbt.en.md) |
-| **adb** | Target (QNX) | Connect to Android over unauthenticated TCP; interactive shells, remote commands, and exit codes | [docs/adb.en.md](docs/adb.en.md) |
+| **adb** | Target (QNX) | Connect to Android over unauthenticated TCP; interactive shells, remote commands, exit codes, and adb root | [docs/adb.en.md](docs/adb.en.md) |
 | **qmd** | Target (LD_PRELOAD) | Detect memory leaks by recording each allocation's stack; report on exit or SIGUSR2 | [docs/qmd.en.md](docs/qmd.en.md) |
 | **qnx_ftrace** | Host | Convert kernel traces (.kev) captured by `tracelogger` into ftrace-style scheduling reports | [docs/qnx_ftrace.en.md](docs/qnx_ftrace.en.md) |
 
@@ -28,7 +28,7 @@ qnx_debug_tool/
 ├── qnx_backtrace/        # qbt process/thread backtraces
 │   ├── qbt.c             #   Target tool (libbacktrace BT_PROCESS)
 │   └── qbt_symbolize.py  #   Host symbolization / qmd leak aggregation
-├── qnx_adb/              # Minimal adb: unauthenticated TCP connect + shell
+├── qnx_adb/              # Minimal adb: unauthenticated TCP connect + shell + root
 │   └── src/              #   TCP/ADB protocol, background server, terminal support
 ├── qmd/                  # qmd memory leak detection
 │   └── qmd.c             #   libqmd.so interposition library
@@ -95,8 +95,8 @@ See each tool's documentation for full usage. The most common commands are below
 
 ### adb — Connect to Android from QNX
 
-The Android device must already have legacy TCP adbd enabled, authentication
-disabled, and `shell_v2` support.
+The Android device must already have legacy TCP adbd enabled and authentication
+disabled. Shell requires `shell_v2`; root requires an Android build that permits it.
 
 ```sh
 # Build on the host; configure TARGET_HOST / TARGET_PASS for standalone deployment
@@ -104,16 +104,19 @@ make qnx_adb
 make -C qnx_adb deploy-bin
 
 # On the QNX target
+/tmp/adb -h
 /tmp/adb connect <Android-IP>:5555
 /tmp/adb shell
 /tmp/adb shell uname -a
+/tmp/adb root             # Restart adbd as root if permitted, then reconnect automatically
+/tmp/adb shell id
 /tmp/adb disconnect
 /tmp/adb kill-server
 ```
 
 Dependencies are limited to QNX libc, libsocket, and the compiler runtime. USB,
 authentication, TLS, pairing, push/pull, and install are not supported. Only one
-device and one active shell are supported. Use unauthenticated connections only
+device is selected at a time; multiple concurrent shells are supported. Use unauthenticated connections only
 on isolated development networks. See [docs/adb.en.md](docs/adb.en.md) for emulator
 integration through a TCP proxy on a PC.
 

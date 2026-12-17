@@ -9,6 +9,16 @@
 
 ### 新增
 
+- adb 支持多个并发 shell：每个会话使用独立 worker 和 TCP 连接，独立回收；
+  disconnect/kill-server 清理全部会话，单个会话失败不再影响其他会话。
+
+- adb 运行目录按 `/tmp`、`/var`、当前目录回退，逐项打印失败路径和原因，
+  并保持后台服务与后续命令的路径选择一致；`adb -h` 及全部路径失败时
+  显示 `QADB_RUNTIME_DIR` 的说明和设置示例。
+
+- 精简 adb 增加 `root`：请求 Android root 服务，处理 adbd 重启后的有界重连，
+  不新增依赖库；Android 拒绝或重连失败时返回非零状态。
+
 - 中英文双语文档和语言切换导航；代码注释、文档字符串统一使用英文。
 
 - 精简 adb `qnx_adb`：QNX8 上的无认证 TCP connect、交互/非交互 shell，

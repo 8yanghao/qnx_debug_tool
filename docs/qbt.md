@@ -106,8 +106,8 @@ target                                            host
 
 ```bash
 source <QNX SDP 根目录>/qnxsdp-env.sh
-export TARGET_HOST=root@<target-ip> TARGET_PASS=<密码>   # target 的登录信息
-make -C qnx_backtrace deploy    # 编译 + 部署运行时库 + 把 qbt 放到 target 的 /tmp/qbt
+export TARGET_HOST=root@<target-ip> TARGET_PASS=<密码>   # Target login information
+make -C qnx_backtrace deploy    # Build + deploy runtime libraries + install qbt at /tmp/qbt on target
 ```
 
 `qnx_backtrace/` 下的 Make 目标：
@@ -143,13 +143,13 @@ qbt -p <pid|name> [选项]
 常用命令：
 
 ```bash
-/tmp/qbt -p <pid> -c                  # 冻结后抓一次，最常用
-/tmp/qbt -p io-sock -c                # 按进程名
-/tmp/qbt -p <pid> -c -f               # 同时在 target 上打印函数名
-/tmp/qbt -p <pid> -c -t 5             # 只看 tid 5
-/tmp/qbt -p <pid> -n 5 -i 1000        # 每秒抓一次，共 5 次（看哪个栈反复出现）
-/tmp/qbt -p <pid> -m                  # 只看加载了哪些模块
-/tmp/qbt -p <pid> -c > /tmp/bt.txt    # 存成文件，稍后拷到 host 上解析
+/tmp/qbt -p <pid> -c                  # Freeze and capture once; the usual mode
+/tmp/qbt -p io-sock -c                # Select by process name
+/tmp/qbt -p <pid> -c -f               # Also print function names on target
+/tmp/qbt -p <pid> -c -t 5             # Select tid 5 only
+/tmp/qbt -p <pid> -n 5 -i 1000        # Capture once per second, 5 times, to find recurring stacks
+/tmp/qbt -p <pid> -m                  # Show loaded modules only
+/tmp/qbt -p <pid> -c > /tmp/bt.txt    # Save to a file for later symbolization on the host
 ```
 
 没有 `-c` 时也可以抓，但目标进程在回溯期间继续运行，栈可能不一致。
@@ -188,10 +188,10 @@ qbt -p <pid|name> [选项]
 ### 3.4 在 host 上符号化
 
 ```bash
-# 直接通过管道
+# Pipe output directly
 ssh root@<target-ip> "/tmp/qbt -p io-sock -c" | python3 qnx_backtrace/qbt_symbolize.py
 
-# 对保存的输出文件
+# Process a saved output file
 scp root@<target-ip>:/tmp/bt.txt .
 python3 qnx_backtrace/qbt_symbolize.py bt.txt
 ```
@@ -206,7 +206,7 @@ python3 qnx_backtrace/qbt_symbolize.py bt.txt
 ```
 
 ```
-python3 qnx_backtrace/qbt_symbolize.py [选项] [文件|-]    # 不给文件名时读标准输入
+python3 qnx_backtrace/qbt_symbolize.py [选项] [文件|-]    # Read stdin when no filename is supplied
   --lib NAME=PATH   手动指定模块的 ELF，可重复，优先级最高
   --dir DIR         额外的 ELF 搜索目录，可重复
   --sdk DIR         SDP 根目录（默认 $QNX_HOME）
@@ -283,8 +283,8 @@ python3 qnx_backtrace/qbt_symbolize.py --lib myapp=/build/myapp --lib libmine.so
 ## 5. 测试
 
 ```bash
-make test-unit           # qbt_symbolize.py 的单元测试, 17 个, 不需要 target
-make -C tests test-qbt   # qbt 集成测试, 在 target 上运行, 4 个用例
+make test-unit           # qbt_symbolize.py unit tests: 17 cases; no target required
+make -C tests test-qbt   # qbt integration tests: 4 cases on target
 ```
 
 集成测试在 target 上运行 `qmd_test_cxx hold`，它停在固定的调用链

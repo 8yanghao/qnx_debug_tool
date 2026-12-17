@@ -194,7 +194,8 @@ static int has_feature(char *banner, const char *feature)
     }
     return 0;
 }
-int qadb_connect(struct qadb_remote *r, const char *endpoint, char *e, size_t n)
+static int connect_until(struct qadb_remote *r, const char *endpoint, char *e, size_t n,
+                         int64_t deadline)
 {
     char host[1024], port[6];
     struct addrinfo hints, *list = NULL, *ai;
@@ -202,7 +203,6 @@ int qadb_connect(struct qadb_remote *r, const char *endpoint, char *e, size_t n)
     static const unsigned char banner[] = "host::features=shell_v2;";
     uint32_t cmd, version, size;
     int rc, flags = 0, saved = ECONNREFUSED;
-    int64_t deadline = now_ms() + timeout_ms();
     memset(r, 0, sizeof(*r));
     r->fd = -1;
     if (endpoint_parts(endpoint, host, sizeof(host), port) < 0)
@@ -297,6 +297,179 @@ bad:
     qadb_close(r);
     return -1;
 }
+int qadb_connect(struct qadb_remote *r, const char *endpoint, char *e, size_t n)
+{
+    return connect_until(r, endpoint, e, n, now_ms() + timeout_ms());
+}
+
+enum { ROOT_ALREADY, ROOT_RESTART, ROOT_REJECTED };
+
+static int root_reply_kind(const char *response, size_t size)
+{
+    static const char already[] = "adbd is already running as root";
+    static const char restart[] = "restarting adbd as root";
+    while (size && (response[size - 1] == '\n' || response[size - 1] == '\r'))
+        --size;
+    if (size == sizeof(already) - 1 && !memcmp(response, already, size))
+        return ROOT_ALREADY;
+    if (size == sizeof(restart) - 1 && !memcmp(response, restart, size))
+        return ROOT_RESTART;
+    return ROOT_REJECTED;
+}
+
+/* root: is a plain ADB byte stream, not a shell-v2 stream with an exit frame. */
+static int root_request(struct qadb_remote *r, char *response, size_t capacity, char *e, size_t n)
+{
+    static const unsigned char service[] = "root:";
+    unsigned char h[24], *body = NULL;
+    uint32_t local = 1, remote = 0;
+    size_t used = 0;
+    int flags = -1, result = -1, opened = 0;
+    int64_t deadline = now_ms() + timeout_ms();
+    if (r->fd < 0 || r->max_payload < sizeof(service) || r->max_payload > CAP)
+        return fail(e, n, "invalid transport for root service");
+    body = malloc(CAP);
+    if (!body)
+        return fail(e, n, "out of memory");
+    flags = fcntl(r->fd, F_GETFL, 0);
+    if (flags < 0 || fcntl(r->fd, F_SETFL, flags | O_NONBLOCK) < 0)
+        goto io_error;
+    header(h, OPEN, local, 0, service, sizeof(service), r->version);
+    if (transfer(r->fd, h, sizeof(h), 1, deadline) < 0 ||
+        transfer(r->fd, (unsigned char *)service, sizeof(service), 1, deadline) < 0)
+        goto io_error;
+    for (;;) {
+        uint32_t cmd, a, b, length;
+        if (now_ms() >= deadline) {
+            errno = ETIMEDOUT;
+            goto io_error;
+        }
+        if (transfer(r->fd, h, sizeof(h), 0, deadline) < 0) {
+            /* Some adbd versions exit before their final CLSE reaches the host. */
+            if (errno == ECONNRESET && root_reply_kind(response, used) == ROOT_RESTART) {
+                result = ROOT_RESTART;
+                goto done;
+            }
+            goto io_error;
+        }
+        cmd = le32(h);
+        a = le32(h + 4);
+        b = le32(h + 8);
+        length = le32(h + 12);
+        if (le32(h + 20) != (cmd ^ 0xffffffffu) || length > CAP) {
+            fail(e, n, "invalid root service packet magic/size");
+            goto done;
+        }
+        if (b != local || (remote && a != remote && !(cmd == CLSE && !a))) {
+            fail(e, n, "invalid root service stream IDs");
+            goto done;
+        }
+        if (transfer(r->fd, body, length, 0, deadline) < 0)
+            goto io_error;
+        if (r->version < VERSION && le32(h + 16) != checksum(body, length)) {
+            fail(e, n, "invalid root service checksum");
+            goto done;
+        }
+        if (cmd == OKAY) {
+            if (opened || !a || length) {
+                fail(e, n, "unexpected root service OKAY");
+                goto done;
+            }
+            remote = a;
+            opened = 1;
+        } else if (cmd == WRTE) {
+            if (!opened || !a || length >= capacity - used || memchr(body, 0, length)) {
+                fail(e, n, "invalid or oversized root service response");
+                goto done;
+            }
+            memcpy(response + used, body, length);
+            used += length;
+            response[used] = 0;
+            header(h, OKAY, local, remote, NULL, 0, r->version);
+            if (transfer(r->fd, h, sizeof(h), 1, deadline) < 0)
+                goto closed;
+        } else if (cmd == CLSE) {
+            if (!opened || length || !used) {
+                fail(e, n, "root service unavailable or closed without a response");
+                goto done;
+            }
+            header(h, CLSE, local, remote, NULL, 0, r->version);
+            if (transfer(r->fd, h, sizeof(h), 1, deadline) < 0)
+                goto closed;
+            result = root_reply_kind(response, used);
+            /* Do not reconnect to the old daemon while it is still exiting. */
+            while (result == ROOT_RESTART) {
+                ssize_t got;
+                if (now_ms() >= deadline) {
+                    errno = ETIMEDOUT;
+                    goto io_error;
+                }
+                got = read(r->fd, body, CAP);
+                if (!got || (got < 0 && errno == ECONNRESET))
+                    break;
+                if (got < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
+                    goto io_error;
+                if (got < 0 && errno != EINTR && wait_fd(r->fd, POLLIN, deadline) < 0)
+                    goto io_error;
+            }
+            goto done;
+        } else {
+            fail(e, n, "unexpected root service command");
+            goto done;
+        }
+    }
+closed:
+    if ((errno == ECONNRESET || errno == EPIPE) &&
+        root_reply_kind(response, used) == ROOT_RESTART) {
+        result = ROOT_RESTART;
+        goto done;
+    }
+io_error:
+    fail(e, n, "root service I/O: %s", strerror(errno));
+    result = -1;
+done:
+    if (flags >= 0 && fcntl(r->fd, F_SETFL, flags) < 0) {
+        fail(e, n, "restore transport flags: %s", strerror(errno));
+        result = -1;
+    }
+    free(body);
+    return result;
+}
+
+int qadb_root(struct qadb_remote *r, const char *endpoint, char *response, size_t capacity, char *e,
+              size_t n)
+{
+    char last_error[256] = "timeout";
+    int result;
+    int64_t deadline;
+    if (!response || capacity < 2 || !endpoint || !*endpoint)
+        return fail(e, n, "invalid root request arguments");
+    response[0] = 0;
+    result = root_request(r, response, capacity, e, n);
+    if (result == ROOT_ALREADY)
+        return 0;
+    if (result == ROOT_REJECTED)
+        return fail(e, n, "Android rejected root or returned an unexpected response");
+    qadb_close(r);
+    if (result < 0)
+        return -1;
+
+    /* Retry the original endpoint with one shared budget across all attempts. */
+    deadline = now_ms() + timeout_ms();
+    while (now_ms() < deadline) {
+        int64_t left;
+        if (connect_until(r, endpoint, last_error, sizeof(last_error), deadline) == 0)
+            return 0;
+        left = deadline - now_ms();
+        if (left <= 0)
+            break;
+        (void)poll(NULL, 0, left < 100 ? (int)left : 100);
+    }
+    qadb_close(r);
+    return fail(e, n, "adbd accepted root but reconnect to %s failed: %s; run adb connect again",
+                endpoint, last_error);
+}
+
 /* Fixed-capacity byte queues keep memory independent of command output size. */
 #define QUEUE_CAP   (2u * CAP + 128u)
 #define FRAME_LIMIT (16u * 1024u * 1024u)
