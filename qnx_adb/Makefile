@@ -2,8 +2,7 @@
 include ../mk/qnx.mk
 .DEFAULT_GOAL := all
 
-BUILD := build
-BIN := $(BUILD)/adb
+BIN := $(BUILD_DIR)/adb
 SOURCES := src/main.c src/adb.c
 HEADERS := src/adb.h
 WARNINGS := -Wall -Wextra -Werror -Wpedantic
@@ -12,8 +11,7 @@ COMMON := -std=c11 -Isrc $(WARNINGS)
 .PHONY: all deploy deploy-bin clean
 all: check-env $(BIN)
 
-$(BIN): $(SOURCES) $(HEADERS) Makefile ../mk/qnx.mk | check-env
-	mkdir -p $(@D)
+$(BIN): $(SOURCES) $(HEADERS) Makefile ../mk/qnx.mk | check-env $(BUILD_DIR)
 	$(CC) -D_QNX_SOURCE $(COMMON) $(CFLAGS) -O2 -g $(SOURCES) -o $@ $(LDFLAGS) -lsocket
 
 # Deploy adb only; qbt libbacktrace/libunwind runtime libraries are not required.
@@ -24,4 +22,4 @@ deploy-bin: check-target all
 	@echo "deployed adb to $(TARGET_HOST):$(BIN_DIR)/adb"
 
 clean:
-	rm -rf $(BUILD)
+	rm -f $(BIN)

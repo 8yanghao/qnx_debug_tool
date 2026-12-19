@@ -6,6 +6,7 @@
 #   make deploy-libs   # Deploy runtime libraries only (/system/lib resets on target reboot)
 #   make deploy-bin    # Deploy libqmd.so only
 #   make test-signal   # Verify SIGUSR2-triggered leak reports on target (test code in ../tests/)
+#   make test-report-dir  # Verify the report directory and its fallback on target
 #   make clean
 #
 # Run on target:
@@ -19,26 +20,29 @@ include ../mk/qnx.mk
 # check-env appears first in mk/qnx.mk; override the default goal here
 .DEFAULT_GOAL := all
 
-LIB   := libqmd.so
+LIB   := $(BUILD_DIR)/libqmd.so
 SRC   := qmd.c
 CFLAGS := -shared -fPIC -O2 -Wall -g
 LDLIBS := -lbacktrace -lunwind
 
-.PHONY: all deploy deploy-bin test-signal clean
+.PHONY: all deploy deploy-bin test-signal test-report-dir clean
 
 all: check-env $(LIB)
 
-$(LIB): $(SRC)
+$(LIB): $(SRC) | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
 deploy: check-target deploy-libs deploy-bin
 
 deploy-bin: check-target all
-	$(SCP) $(LIB) $(TARGET_HOST):$(BIN_DIR)/$(LIB)
-	@echo "deployed $(LIB) to $(TARGET_HOST):$(BIN_DIR)/$(LIB)"
+	$(SCP) $(LIB) $(TARGET_HOST):$(BIN_DIR)/$(notdir $(LIB))
+	@echo "deployed $(notdir $(LIB)) to $(TARGET_HOST):$(BIN_DIR)/$(notdir $(LIB))"
 
 test-signal: check-target
 	$(MAKE) -C ../tests test-signal
+
+test-report-dir: check-target
+	$(MAKE) -C ../tests test-report-dir
 
 clean:
 	rm -f $(LIB)

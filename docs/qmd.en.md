@@ -50,7 +50,7 @@ The target only outputs addresses; all symbolization happens on the host. The re
 
 | Module | Main symbols | Responsibility |
 |--------|--------------|----------------|
-| Configuration | `qmd_track` `qmd_bt_depth` `qmd_dump_path` | Populated from `QMD_OPTIONS` / `QMD_DUMP_FILE` |
+| Configuration | `qmd_track` `qmd_bt_depth` `qmd_dump_path` `qmd_report_dir` | Populated from `QMD_OPTIONS` / `QMD_DUMP_FILE` / `QMD_REPORT_DIR` |
 | Real functions | `real_malloc` … `real_valloc` | Lazily loaded pointers to libc implementations |
 | Bootstrap arena | `boot_arena` `boot_alloc` `is_boot_ptr` | Fallback memory for allocations made by `dlsym` itself during initialization |
 | Record storage | `alloc_rec_t` `qmd_buckets` `rec_new` `rec_insert` `rec_remove` | Allocation-record hash table and record pool |
@@ -135,7 +135,7 @@ typedef struct alloc_rec {
 Procedure:
 
 1. Check for reentry (`qmd_dumping`) and set `in_hook = 1`.
-2. Open the file with `open()` according to `QMD_DUMP_FILE` (default `/tmp/qmd.%d.txt`, with `%d` replaced by pid). Each dump overwrites the same file.
+2. Open the report file with `open()`. Each dump overwrites the same file. With `QMD_DUMP_FILE` set, that path is used (with `%d` replaced by pid). Otherwise the report is `qmd.<pid>.txt` in the directory given by `QMD_REPORT_DIR` (default `/tmp`); when the file cannot be opened there, the same file name under `/var` is used instead and a notice is printed on stderr.
 3. Take the lock, traverse all buckets, copy pointers to live records into a temporary `mmap` array, and `qsort` them by size in descending order.
 4. Write the header statistics.
 5. Obtain the memory map with `bt_load_memmap`, read each module's ELF `NT_GNU_BUILD_ID`, and output `# map` lines.
@@ -197,11 +197,10 @@ make -C qmd deploy     # Build libqmd.so and deploy it with runtime libraries to
 
 `make deploy` does two things: copies `libbacktrace.so.1`, `libunwind-nto.so.0`, and `libunwind-aarch64.so.8` from the SDK to `/system/lib` on the target, and copies `libqmd.so` to `/tmp`. The test programs `qmd_test` and `qmd_test_cxx` are under `tests/`; use `make -C tests deploy` to build and deploy them to `/tmp`. **`/system/lib` is reset after the target reboots.** After a reboot, run `make deploy` from the project root to restore qbt, libqmd.so, runtime libraries, and test programs in one step.
 
-Build separately:
+Build separately (the output is `build/libqmd.so` in the repository root):
 
 ```bash
-cd qmd
-qcc -Vgcc_ntoaarch64le -shared -fPIC -O2 -Wall -g -o libqmd.so qmd.c -lbacktrace -lunwind
+make -C qmd
 ```
 
 ### 3.2 Run
@@ -226,7 +225,8 @@ Other environment variables:
 
 | Variable | Description |
 |----------|-------------|
-| `QMD_DUMP_FILE` | Report path, default `/tmp/qmd.%d.txt`, with `%d` replaced by pid. The path is used as a `snprintf` format string, so do not include `%` except for `%d` |
+| `QMD_REPORT_DIR` | Report directory, `/tmp` by default. The report is `qmd.<pid>.txt` in this directory; when the file cannot be created there (for example, the directory does not exist or is not writable), the report is written to `/var` instead and a notice is printed on stderr |
+| `QMD_DUMP_FILE` | Full path of the report; when set, `QMD_REPORT_DIR` is not used. `%d` is replaced by pid. The path is used as a `snprintf` format string, so do not include `%` except for `%d` |
 | `LD_PRELOAD` | Absolute path to `libqmd.so` |
 
 Unrecognized options are ignored with a diagnostic on stderr.
@@ -332,8 +332,7 @@ C++ symbol names are demangled by default using the host's `c++filt` (`_Z11leak_
 
 ```bash
 python3 qnx_backtrace/qbt_symbolize.py --leaks \
-    --lib your-app=/path/unstripped/your-app \
-    --lib libfoo.so=/path/unstripped/libfoo.so qmd.<pid>.txt
+    --lib "/path/unstripped:~/workspace/qnx/qnx_debug_tool/build" qmd.<pid>.txt
 
 # Or use the SDK's addr2line directly; the offset is the ELF virtual address
 ntoaarch64-addr2line -f -C -e /path/unstripped/libfoo.so 0x620
@@ -344,13 +343,14 @@ Two points to note:
 - The host ELF must be **the output of the same link operation** (the file before stripping, or a copy of it), not a recompiled version, or the addresses will not match. Stripping does not change the BuildID: measurements confirmed identical BuildIDs before and after stripping, and the script's validation passed.
 - `addr2line` can still give exported function names for a stripped ELF (the dynamic symbol table remains), but cannot provide line numbers or resolve static functions.
 
-ELF lookup rules: match by module basename and BuildID in the directories under the SDK's `target/qnx/aarch64le/`. Custom programs are not in the SDK and must be specified manually:
+ELF lookup rules: match by module basename and BuildID in the directories under the SDK's `target/qnx/aarch64le/`. Custom programs are not in the SDK: name the directory that holds them with `--lib` (each
+directory and its subdirectories are searched by module file name):
 
 ```bash
-python3 qnx_backtrace/qbt_symbolize.py --leaks --lib your-app=/path/to/your-app qmd.<pid>.txt
+python3 qnx_backtrace/qbt_symbolize.py --leaks --lib /path/to/your-build-dir qmd.<pid>.txt
 ```
 
-If `libqmd.so` itself is not in the search path, it shows `[no elf]`; this does not affect the results. Add `--dir qmd` to show its function names.
+If `libqmd.so` itself is not in the search path, it shows `[no elf]`; this does not affect the results. Add `--lib build` (when run from the repository root) to show its function names.
 
 Measured aggregation for gawk (300,000 allocations), with headings rendered in English:
 

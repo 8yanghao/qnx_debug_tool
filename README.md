@@ -35,6 +35,7 @@ qnx_debug_tool/
 ├── qnx_ftrace/           # qnx_ftrace scheduling trace analysis
 │   └── qnx_ftrace.py     #   Host .kev parser
 ├── tests/                # Test programs, integration scripts, unit tests
+├── build/                # Build output (qbt, libqmd.so, adb, test programs); not committed
 ├── docs/                 # Detailed tool documentation
 ├── mk/qnx.mk             # Shared Makefile settings (toolchain, deployment commands)
 └── Makefile              # Top-level entry point
@@ -73,13 +74,13 @@ make test          # Unit tests + on-target tests
 | 目标 | 作用 |
 |------|------|
 | `make` / `make all` | 编译 qbt、libqmd.so 和 adb |
-| `make qnx_adb` | 只编译 adb，产物为 `qnx_adb/build/adb` |
+| `make qnx_adb` | 只编译 adb |
+| `make clean` | 删除 `build/` 目录 |
 | `make deploy` | 部署到 target 的 `/tmp`，并把运行时库放到 `/system/lib` |
 | `make test-unit` | `qbt_symbolize.py`、`qnx_ftrace.py` 的单元测试（不需要 target） |
-| `make test` | 单元测试 + qbt 上板测试 + qmd 信号触发测试 |
+| `make test` | 单元测试 + qbt 上板测试 + qmd 信号触发和报告目录测试 |
 | `make lint` | 代码风格检查（ruff / black / clang-format / shellcheck） |
 | `make format` | 自动整理代码格式 |
-| `make clean` | 删除编译产物 |
 
 qbt 依赖的 `libbacktrace.so.1`、`libunwind-*` 不在 target 的 boot 镜像里，`make deploy`
 会从 SDK 把它们拷到 `/system/lib`。**target 重启后 `/system/lib` 会还原**，重启后重新
@@ -149,7 +150,8 @@ ssh root@<target-ip> "/tmp/qbt -p <进程名> -c" | python3 qnx_backtrace/qbt_sy
 ```
 
 `qbt_symbolize.py` 按模块名和 BuildID 在 SDK 里自动找带符号的 ELF。自己的程序和 so
-不在 SDK 里，用 `--lib 名称=ELF 路径` 指定；target 上的 ELF 可以是 strip 过的，指定
+不在 SDK 里，用 `--lib 目录:目录` 给出所在的目录（含子目录，按模块文件名查找）；
+target 上的 ELF 可以是 strip 过的，指定
 strip 之前的同一份 ELF 即可。抓取时目标进程会停顿约 0.2 s（带不带 `-c` 都一样）。
 
 ### qnx_ftrace — 调度 trace 分析
@@ -169,7 +171,7 @@ python3 qnx_ftrace/qnx_ftrace.py sched.kev --wakeup
 各测试覆盖的内容见 [docs/testing.md](docs/testing.md)。
 
 ```bash
-make test-unit     # qbt_symbolize.py: 17 cases; qnx_ftrace: 15 cases
+make test-unit     # qbt_symbolize.py: 25 cases; qnx_ftrace: 15 cases
 make test          # Also run qbt target tests (4 cases) and qmd SIGUSR2-triggered tests
 ```
 

@@ -51,7 +51,7 @@ BuildID，`qbt_symbolize.py` 据此在 SDK 中找到同一份 ELF，把地址翻
 
 | 模块 | 主要符号 | 职责 |
 |------|----------|------|
-| 配置 | `qmd_track` `qmd_bt_depth` `qmd_dump_path` | 由 `QMD_OPTIONS` / `QMD_DUMP_FILE` 填充 |
+| 配置 | `qmd_track` `qmd_bt_depth` `qmd_dump_path` `qmd_report_dir` | 由 `QMD_OPTIONS` / `QMD_DUMP_FILE` / `QMD_REPORT_DIR` 填充 |
 | 真实函数 | `real_malloc` … `real_valloc` | 懒加载的 libc 实现指针 |
 | 引导区 | `boot_arena` `boot_alloc` `is_boot_ptr` | 初始化期间 `dlsym` 自身分配的兜底内存 |
 | 记录存储 | `alloc_rec_t` `qmd_buckets` `rec_new` `rec_insert` `rec_remove` | 分配记录的哈希表与记录池 |
@@ -159,8 +159,9 @@ typedef struct alloc_rec {
 流程：
 
 1. 重入检查（`qmd_dumping`），置 `in_hook = 1`。
-2. 按 `QMD_DUMP_FILE`（默认 `/tmp/qmd.%d.txt`，`%d` 替换为 pid）用 `open()` 打开
-   文件，每次 dump 覆盖同一个文件。
+2. 用 `open()` 打开报告文件，每次 dump 覆盖同一个文件。设置了 `QMD_DUMP_FILE` 时按它
+   打开（`%d` 替换为 pid）；否则写到 `QMD_REPORT_DIR`（默认 `/tmp`）下的 `qmd.<pid>.txt`，
+   打开失败时改用 `/var` 下的同名文件，并在 stderr 上说明。
 3. 加锁，遍历所有桶，把存活记录的指针拷到一个 `mmap` 的临时数组里，按大小
    降序 `qsort`。
 4. 写头部统计。
@@ -237,11 +238,10 @@ make -C qmd deploy     # Build libqmd.so and deploy it with runtime libraries to
 编译并部署到 `/tmp`。**target 重启后 `/system/lib` 会还原**，重启后在项目根目录执行
 `make deploy` 可以一次恢复 qbt、libqmd.so、运行时库和测试程序。
 
-单独编译：
+单独编译（产物在项目根目录的 `build/libqmd.so`）：
 
 ```bash
-cd qmd
-qcc -Vgcc_ntoaarch64le -shared -fPIC -O2 -Wall -g -o libqmd.so qmd.c -lbacktrace -lunwind
+make -C qmd
 ```
 
 ### 3.2 运行
@@ -266,7 +266,8 @@ kill -USR2 <pid>
 
 | 变量 | 说明 |
 |------|------|
-| `QMD_DUMP_FILE` | 报告路径，默认 `/tmp/qmd.%d.txt`，`%d` 替换为 pid。路径作为 `snprintf` 的格式串使用，所以除 `%d` 外不要含有 `%` |
+| `QMD_REPORT_DIR` | 报告目录，默认 `/tmp`。报告写到该目录下的 `qmd.<pid>.txt`；在该目录下无法创建文件时（例如目录不存在或不可写），改写到 `/var`，并在 stderr 上提示 |
+| `QMD_DUMP_FILE` | 报告的完整路径，设置后不再使用 `QMD_REPORT_DIR`。`%d` 替换为 pid。路径作为 `snprintf` 的格式串使用，所以除 `%d` 外不要含有 `%` |
 | `LD_PRELOAD` | 指向 `libqmd.so` 的绝对路径 |
 
 未识别的选项会被忽略并在 stderr 提示。
@@ -387,12 +388,12 @@ mangled 名字。C++ 程序的聚合结果示例：
 
 **target 上的 ELF 是 strip 过的也可以解析。** dump 里只有 `模块+偏移` 和 BuildID，
 符号全部由 host 侧的 ELF 提供，所以 target 上不需要带符号。做法是保留 strip 之前
-的那份 ELF，在 host 侧指定：
+的那份 ELF，在 host 侧用 `--lib` 给出它所在的目录（脚本在每个目录及其子目录里按
+模块的文件名查找，多个目录用 `:` 分隔）：
 
 ```bash
 python3 qnx_backtrace/qbt_symbolize.py --leaks \
-    --lib your-app=/path/unstripped/your-app \
-    --lib libfoo.so=/path/unstripped/libfoo.so qmd.<pid>.txt
+    --lib "/path/unstripped:~/workspace/qnx/qnx_debug_tool/build" qmd.<pid>.txt
 
 # Or use SDK addr2line directly; the offset is the ELF virtual address
 ntoaarch64-addr2line -f -C -e /path/unstripped/libfoo.so 0x620
@@ -407,14 +408,14 @@ ntoaarch64-addr2line -f -C -e /path/unstripped/libfoo.so 0x620
   但没有行号，静态函数也解析不出来。
 
 ELF 查找规则：按模块 basename 加 BuildID 在 SDK 的 `target/qnx/aarch64le/`
-各目录下匹配。自定义程序不在 SDK 里，需要手动指定：
+各目录下匹配。自定义程序不在 SDK 里，用 `--lib` 给出它所在的目录：
 
 ```bash
-python3 qnx_backtrace/qbt_symbolize.py --leaks --lib your-app=/path/to/your-app qmd.<pid>.txt
+python3 qnx_backtrace/qbt_symbolize.py --leaks --lib /path/to/your-build-dir qmd.<pid>.txt
 ```
 
 `libqmd.so` 自身不在搜索路径中时会显示 `[no elf]`，不影响结果；要显示它的函数名
-可加 `--dir qmd`。
+可加 `--lib build`（在本仓库根目录执行时）。
 
 gawk 上的实测聚合结果（30 万次分配）：
 

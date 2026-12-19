@@ -2,6 +2,7 @@
 #
 # Provides:
 #   Variables    ARCH / CC / CXX (QNX cross-toolchain), TARGET_HOST, TARGET_PASS
+#                BUILD_DIR    Directory every binary is built in (<repo>/build by default)
 #   Targets      check-env      Check QNX SDK environment variables (required by qcc)
 #                check-target   Check target login details (for deployment and on-target tests)
 #                deploy-libs    Deploy libbacktrace / libunwind-* runtime libraries to target
@@ -16,6 +17,12 @@
 ARCH  ?= aarch64le
 CC    := qcc -Vgcc_nto$(ARCH)
 CXX   := qcc -Vgcc_nto$(ARCH)_cxx
+
+# Build directory for tools and test programs on the host (one directory for the
+# whole repository; override with make BUILD_DIR=<dir>)
+BUILD_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))..)
+# Shown as build/ from the repository root and as ../build/ from a tool directory
+BUILD_DIR  ?= $(if $(filter-out $(BUILD_ROOT),$(CURDIR)),../)build
 
 # Target directory for tools and test programs
 BIN_DIR := /tmp
@@ -33,6 +40,10 @@ TARGET_LIBS := $(QNX_TARGET)/$(ARCH)/lib/libbacktrace.so.1 \
                $(QNX_TARGET)/$(ARCH)/usr/lib/$(UNWIND_ARCH)
 
 .PHONY: check-env check-target deploy-libs
+
+# Order-only prerequisite of every binary: creates the build directory when missing
+$(BUILD_DIR):
+	mkdir -p $@
 
 check-env:
 ifndef QNX_HOST

@@ -25,7 +25,7 @@ target                                              host
 │  Target process                      │    │  qbt_symbolize.py                               │
 │                                      │    │                                                 │
 │  qbt -p <pid|name> [-c] [-f]           │    │  ① Parse "# map" lines                           │
-│   ├─ /proc/<pid>/ctl                  │    │     Find ELF by module name (--lib/--dir/SDK)     │
+│   ├─ /proc/<pid>/ctl                  │    │     Find ELF by module name (--lib/SDK)     │
 │   │   DCMD_PROC_MAPDEBUG_BASE         │    │     Check BuildID                               │
 │   │   DCMD_PROC_THREADCTL             │    │  ② Parse stack frame lines                       │
 │   │   DCMD_PROC_TIDSTATUS             │    │     Frames named on target → preserve unchanged  │
@@ -67,7 +67,7 @@ Module breakdown of `qbt_symbolize.py` (standard library only, no third-party de
 | Class / function | Purpose |
 |------------------|---------|
 | `ElfInfo` | Parses ELF64: BuildID and symbol tables (`symtab`, falling back to `dynsym`); `lookup(address)` returns `function name, offset within function` |
-| `ModuleResolver` | Finds ELF files by module basename: `--lib` → `--dir` → the SDK's `target/qnx/<arch>/{lib,usr/lib,bin,sbin,usr/bin,usr/sbin,lib/dll,usr/libexec}` → current directory; prefers matching BuildIDs |
+| `ModuleResolver` | Finds ELF files by module basename: the directories given with `--lib` (with their subdirectories) → the SDK's `target/qnx/<arch>/{lib,usr/lib,bin,sbin,usr/bin,usr/sbin,lib/dll,usr/libexec}` → current directory; prefers matching BuildIDs |
 | `Demangler` / `demangle_frame` | Invokes the host's `c++filt` to demangle C++ names, caching by name |
 | `LeakAggregator` | `--leaks`: combines qmd leak records by allocation site, accumulating counts and bytes |
 | `symbolize` | Main processing flow: recognizes `# map`, stack frame, and `--- leak` lines one line at a time |
@@ -99,7 +99,7 @@ Make targets under `qnx_backtrace/`:
 
 | Target | Purpose |
 |--------|---------|
-| `make` | Build only (aarch64le by default; use `make ARCH=x86_64` to change architecture) |
+| `make` | Build only; output is `build/qbt` in the repository root (aarch64le by default; use `make ARCH=x86_64` to change architecture) |
 | `make deploy` | Build, deploy runtime libraries to `/system/lib`, and deploy qbt to `/tmp` |
 | `make deploy-libs` | Deploy runtime libraries only |
 | `make deploy-bin` | Deploy qbt only |
@@ -187,8 +187,8 @@ Excerpt of symbolized output from `tests/qnx_backtrace/testdata/io-sock_backtrac
 
 ```
 python3 qnx_backtrace/qbt_symbolize.py [options] [file|-]    # Read stdin if no filename is given
-  --lib NAME=PATH   Specify a module's ELF manually; repeatable; highest priority
-  --dir DIR         Additional ELF search directory; repeatable
+  --lib DIR:DIR     Directories holding ELF files; repeatable; separate several with ':' and
+                    '~' is expanded. Each directory and its subdirectories are searched by module file name
   --sdk DIR         SDP root directory (default: $QNX_HOME)
   --arch ARCH       Architecture directory name (default: aarch64le)
   --re-resolve      Re-resolve frames already named on target with -f using the host ELF
@@ -208,14 +208,14 @@ Symbolized output and diagnostics:
 
 ```
 ---- qbt_symbolize notes ----
-  ELF not found: /data/var/tmp/qbt_test/qmd_test_cxx (no-elf) — specify it with --lib qmd_test_cxx=/path/to/elf or --dir
+  ELF not found: /data/var/tmp/qbt_test/qmd_test_cxx (no-elf) — use --lib DIR[:DIR...] to name the directory holding its ELF file (qmd_test_cxx)
   5 frames resolved on the target; skipped (use --re-resolve to resolve again)
 ```
 
 The symbolizer only searches symbol tables. It provides function names and offsets within functions, not source file line numbers. For line numbers, use the SDK's `addr2line` with an ELF containing debug information (`-g`); the address is the offset shown in the stack frame:
 
 ```bash
-$QNX_HOST/usr/bin/ntoaarch64-addr2line -f -C -e tests/build/qmd_test_cxx 0x1a10 0x179c
+$QNX_HOST/usr/bin/ntoaarch64-addr2line -f -C -e build/qmd_test_cxx 0x1a10 0x179c
 hold_inner(unsigned long) [clone .isra.0]
 <repo-root>/tests/qmd/qmd_test_cxx.cpp:207
 main
@@ -228,15 +228,29 @@ main
 |----------|----------|
 | System processes and libraries supplied on the target (io-sock, libc.so, etc.) | Run `qbt_symbolize.py bt.txt` directly. The script finds ELF files with symbols automatically under the SDK's `target/qnx/aarch64le/` using module names and BuildIDs |
 | Your own program, with symbols on the target | `qbt -p <pid> -c -f` shows function names directly on the target |
-| Your own program, without symbols on the target | Capture with `qbt -p <pid> -c`, then resolve on the host with `--lib name=ELF-with-symbols` |
-| Your own program, stripped on the target | Same as above. `qbt -f` prints `[?+0x0]`; use `--lib` with the pre-strip ELF to resolve it |
-| Your program loads your own shared libraries | Supply one `--lib` per module, or put all ELF files in one directory and use `--dir` |
+| Your own program, without symbols on the target | Capture with `qbt -p <pid> -c`, then resolve on the host with `--lib DIR:DIR` naming the directory that holds the program; the script finds the ELF by module file name |
+| Your own program, stripped on the target | Same as above. `qbt -f` prints `[?+0x0]`; name the directory that holds the pre-strip ELF to resolve it |
+| Your program loads your own shared libraries | Use `--lib DIR:DIR` to name the directories that hold those ELF files |
 
-The name in `--lib` is the module basename and must match the filename in the `# map` line, for example:
+`--lib` takes directories: separate several with ':'; '~' is expanded. The script looks in each
+directory and its subdirectories for a file with the module's file name (the name in the `# map`
+line), so modules do not have to be listed one by one:
 
 ```bash
-python3 qnx_backtrace/qbt_symbolize.py --lib myapp=/build/myapp --lib libmine.so=/build/libmine.so bt.txt
+python3 qnx_backtrace/qbt_symbolize.py --lib "~/qnx800:~/workspace/qnx/qnx_debug_tool/build" bt.txt
 ```
+
+A file found directly in a named directory is preferred over a same-named file in a subdirectory.
+Where a directory holds the same library name for several architectures (as an SDK does), the file
+under the `--arch` architecture directory comes first and the other candidates are checked by
+BuildID. Modules whose ELF was not found are listed at the end:
+
+```text
+---- qbt_symbolize notes ----
+  ELF not found: /data/var/tmp/libmine.so (no-elf) — use --lib DIR[:DIR...] to name the directory holding its ELF file (libmine.so)
+```
+
+Only that module's frames are affected (shown as `[no elf]`); the other modules resolve as usual.
 
 `qbt -f` and `--lib` can be used together: modules with symbols on the target show function names directly, and the host ELF fills in those without symbols (`[?+0x0]`).
 
@@ -250,7 +264,7 @@ python3 qnx_backtrace/qbt_symbolize.py --lib myapp=/build/myapp --lib libmine.so
 | `qbt: -c cannot apply to self` | `-p` refers to qbt itself; it cannot freeze itself |
 | `qbt: warning: some threads not stopped within 200ms, backtrace may be inconsistent` | Some threads have not stopped after 200 ms of freezing; this backtrace may be inconsistent. Try capturing again |
 | `(no backtrace: <error>)` | Unwinding failed for this thread; the reason appears in parentheses |
-| `ELF not found: ...` | The module's ELF is not available on the host; specify it with `--lib` or `--dir` |
+| `ELF not found: ...` | The module's ELF file was not found on the host; use `--lib` to name the directory that holds it |
 | `BUILDID mismatch` | The captured program and the host ELF are not from the same build; symbolize again with the matching ELF |
 | The stack ends after only one or two innermost frames | The code being unwound was built with `-fomit-frame-pointer`; do not use this option in debugging builds |
 

@@ -22,7 +22,7 @@ source <QNX SDP 根目录>/qnxsdp-env.sh
 make qnx_adb
 ```
 
-产物为 `qnx_adb/build/adb`，默认架构 aarch64le。动态依赖仅有 QNX 自带的
+产物为项目根目录下的 `build/adb`，默认架构 aarch64le。动态依赖仅有 QNX 自带的
 `libsocket.so.4`、`libc.so.6`、`libgcc_s.so.1`。顶层 `make` 也会编译 adb。
 
 配置项目统一的 `TARGET_HOST` / `TARGET_PASS` 环境变量后，可单独部署：

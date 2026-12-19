@@ -10,9 +10,11 @@
  * overhead) backtrace[=N]     Allocation backtrace depth: default 16, 0 disables, maximum 32
  *   verbose           Print the initialization banner to stderr
  *
- * Report: /tmp/qmd.<pid>.txt by default (override with QMD_DUMP_FILE; %d in the path expands to
- * pid) Triggers: process exit (atexit) or SIGUSR2 (dump runs on the next allocation) Format:
- * qbt-compatible (map + frame lines); symbolize with qbt_symbolize.py
+ * Report: <dir>/qmd.<pid>.txt, where <dir> comes from QMD_REPORT_DIR (default /tmp); when the
+ * report cannot be created there, /var is used instead. QMD_DUMP_FILE, when set, names the whole
+ * file (%d expands to pid). Triggers: process exit (atexit) or SIGUSR2 (dump runs on the next
+ * allocation).
+ * Format: qbt-compatible (map + frame lines); symbolize with qbt_symbolize.py
  */
 #include <stdarg.h>
 #include <stddef.h>
@@ -32,17 +34,21 @@
 #include <libunwind.h>
 #include <backtrace.h>
 
-#define QMD_VERSION  "1.0.0"
-#define QMD_MAX_BT   32
-#define QMD_DEF_BT   16
-#define QMD_NBUCKETS (1u << 16) /* 64K buckets, 512KB, lazily allocated with mmap */
-#define QMD_RECBLOCK 4096       /* Record blocks: 4096 records per block */
+#define QMD_VERSION        "1.0.0"
+#define QMD_MAX_BT         32
+#define QMD_DEF_BT         16
+#define QMD_NBUCKETS       (1u << 16) /* 64K buckets, 512KB, lazily allocated with mmap */
+#define QMD_RECBLOCK       4096       /* Record blocks: 4096 records per block */
+#define QMD_DEF_REPORT_DIR "/tmp"     /* Used when QMD_REPORT_DIR is not set */
+#define QMD_ALT_REPORT_DIR "/var" /* Used when the report cannot be opened in the first choice */
+#define QMD_PATH_MAX       256
 
 /* ------------------------------------------------------------------ Configuration */
 static int qmd_track; /* leak_track enabled */
 static int qmd_bt_depth = QMD_DEF_BT;
 static int qmd_verbose;
-static char qmd_dump_path[256];
+static char qmd_dump_path[QMD_PATH_MAX];  /* From QMD_DUMP_FILE; empty when not set */
+static char qmd_report_dir[QMD_PATH_MAX]; /* From QMD_REPORT_DIR; empty when not set */
 
 /* ------------------------------------------------------------ Real functions */
 static void *(*real_malloc)(size_t);
@@ -250,6 +256,49 @@ static int rec_cmp_size(const void *a, const void *b)
     return 0;
 }
 
+/* Open <dir>/qmd.<pid>.txt; returns the descriptor or -1 */
+static int open_report_in(const char *dir, char *path, size_t pathlen)
+{
+    snprintf(path, pathlen, "%s/qmd.%d.txt", dir, (int)getpid());
+    return open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+}
+
+/* Open the report file for this dump and fill `path` with its name.  With
+ * QMD_DUMP_FILE that template is used as is.  Otherwise the report goes to the
+ * directory from QMD_REPORT_DIR (default /tmp); when it cannot be opened there,
+ * /var is tried and the switch is reported on stderr.  Returns -1 when neither
+ * works, after reporting the reason. */
+static int open_report(char *path, size_t pathlen)
+{
+    if (qmd_dump_path[0]) {
+        char pat[QMD_PATH_MAX];
+        snprintf(pat, sizeof(pat), "%s", qmd_dump_path);
+        snprintf(path, pathlen, pat, (int)getpid());
+        int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (fd == -1)
+            outf(2, "qmd: cannot open %s: %s\n", path, strerror(errno));
+        return fd;
+    }
+
+    const char *first = qmd_report_dir[0] ? qmd_report_dir : QMD_DEF_REPORT_DIR;
+    int fd = open_report_in(first, path, pathlen);
+    if (fd != -1)
+        return fd;
+    int err = errno;
+    char failed[QMD_PATH_MAX + 32];
+    snprintf(failed, sizeof(failed), "%s", path);
+
+    fd = open_report_in(QMD_ALT_REPORT_DIR, path, pathlen);
+    if (fd == -1) {
+        int err2 = errno;
+        outf(2, "qmd: cannot open %s: %s, nor %s: %s\n", failed, strerror(err), path,
+             strerror(err2));
+        return -1;
+    }
+    outf(2, "qmd: cannot open %s: %s, using %s\n", failed, strerror(err), path);
+    return fd;
+}
+
 static void qmd_dump(const char *trigger)
 {
     if (qmd_dumping || !qmd_track)
@@ -257,15 +306,9 @@ static void qmd_dump(const char *trigger)
     qmd_dumping = 1;
     in_hook = 1; /* Do not track allocations made during the dump */
 
-    char path[300];
-    char pat[256];
-    const char *tpl = qmd_dump_path[0] ? qmd_dump_path : "/tmp/qmd.%d.txt";
-    snprintf(pat, sizeof(pat), "%s", tpl);
-    snprintf(path, sizeof(path), pat, (int)getpid());
-
-    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    char path[QMD_PATH_MAX + 32];
+    int fd = open_report(path, sizeof(path));
     if (fd == -1) {
-        outf(2, "qmd: cannot open %s: %s\n", path, strerror(errno));
         qmd_dumping = 0;
         in_hook = 0;
         return;
@@ -366,6 +409,18 @@ static void check_dump_request(void)
 }
 
 /* ------------------------------------------------------------------ Initialization */
+/* Text for the verbose banner: the report file template, or the report
+ * directory followed by the fallback directory */
+static const char *describe_report(void)
+{
+    static char text[2 * QMD_PATH_MAX + 40];
+    if (qmd_dump_path[0])
+        return qmd_dump_path;
+    snprintf(text, sizeof(text), "%s/qmd.<pid>.txt (fallback %s)",
+             qmd_report_dir[0] ? qmd_report_dir : QMD_DEF_REPORT_DIR, QMD_ALT_REPORT_DIR);
+    return text;
+}
+
 static void parse_options(const char *s)
 {
     char buf[512];
@@ -410,6 +465,13 @@ static void qmd_init(void)
     const char *df = getenv("QMD_DUMP_FILE");
     if (df && *df)
         snprintf(qmd_dump_path, sizeof(qmd_dump_path), "%s", df);
+    const char *rd = getenv("QMD_REPORT_DIR");
+    if (rd && *rd) {
+        snprintf(qmd_report_dir, sizeof(qmd_report_dir), "%s", rd);
+        /* "/tmp/" names the same directory as "/tmp"; keep the report path tidy */
+        for (size_t n = strlen(qmd_report_dir); n > 1 && qmd_report_dir[n - 1] == '/'; n--)
+            qmd_report_dir[n - 1] = 0;
+    }
 
     if (qmd_track) {
         qmd_buckets = mmap(NULL, QMD_NBUCKETS * sizeof(*qmd_buckets), PROT_READ | PROT_WRITE,
@@ -430,8 +492,7 @@ static void qmd_init(void)
                 outf(2,
                      "qmd %s: leak_track on, backtrace=%d, "
                      "dump=%s (SIGUSR2 触发)\n",
-                     QMD_VERSION, qmd_bt_depth,
-                     qmd_dump_path[0] ? qmd_dump_path : "/tmp/qmd.<pid>.txt");
+                     QMD_VERSION, qmd_bt_depth, describe_report());
         }
     }
     qmd_initializing = 0;

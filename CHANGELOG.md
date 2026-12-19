@@ -24,9 +24,18 @@
 - 精简 adb `qnx_adb`：QNX8 上的无认证 TCP connect、交互/非交互 shell，
   接入统一 QNX 构建和部署；文档见 `docs/adb.md`。
 
+- qmd 可以用环境变量 `QMD_REPORT_DIR` 指定泄漏报告的目录（默认 `/tmp`）。在该目录下无法
+  创建报告时，改写到 `/var`，并在 stderr 上提示。`QMD_DUMP_FILE` 仍然用来指定完整路径。
+  新增上板测试 `make -C tests test-report-dir`。
+- `qbt_symbolize.py` 的 `--lib` 改为接收目录：多个目录用 `:` 分隔，`~` 会展开，例如
+  `--lib ~/qnx800:~/workspace/qnx/qnx_debug_tool/build`。每个目录及其子目录都按模块的文件名
+  查找 ELF，不再需要逐个模块写 `--lib 名字=路径`。没有找到的模块仍在结果末尾提示。
 
 ### 变更
 
+- 所有二进制（`qbt`、`libqmd.so`、`adb` 和测试程序）统一编译到项目根目录的 `build/`，
+  不再输出到各自的源码目录；位置由 `mk/qnx.mk` 的 `BUILD_DIR` 定义，可用
+  `make BUILD_DIR=<目录>` 修改，`make clean` 删除整个目录。
 - 工具文档从各目录的 `README.md` 移到 `docs/` 下：`qbt.md`、`qmd.md`、`qnx_ftrace.md`、
   `testing.md`，并新增文档索引和 QNX 平台备忘。内容只有少量调整，主要是统一了命令的
   执行目录，并把测试说明合并到 `testing.md`。

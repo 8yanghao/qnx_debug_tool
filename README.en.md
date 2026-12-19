@@ -35,6 +35,7 @@ qnx_debug_tool/
 ├── qnx_ftrace/           # qnx_ftrace scheduling trace analysis
 │   └── qnx_ftrace.py     #   Host .kev parser
 ├── tests/                # Test programs, integration scripts, unit tests
+├── build/                # Build output (qbt, libqmd.so, adb, test programs); not committed
 ├── docs/                 # Detailed tool documentation
 ├── mk/qnx.mk             # Shared Makefile settings (toolchain, deployment commands)
 └── Makefile              # Top-level entry point
@@ -77,13 +78,13 @@ Replace `<qnx-sdp-root>` with the QNX SDP root directory.
 | Target | Purpose |
 |--------|---------|
 | `make` / `make all` | Build qbt, libqmd.so, and adb |
-| `make qnx_adb` | Build only adb; output: `qnx_adb/build/adb` |
+| `make qnx_adb` | Build only adb |
+| `make clean` | Remove the `build/` directory |
 | `make deploy` | Deploy to `/tmp` on the target and install runtime libraries in `/system/lib` |
 | `make test-unit` | Symbolization and ftrace unit tests (no target required) |
-| `make test` | Unit tests + on-target qbt tests + qmd signal-triggered tests |
+| `make test` | Unit tests + on-target qbt tests + qmd signal-triggered and report-directory tests |
 | `make lint` | Style checks (ruff / black / clang-format / shellcheck) |
 | `make format` | Automatically format code |
-| `make clean` | Remove build artifacts |
 
 The `libbacktrace.so.1` and `libunwind-*` libraries required by qbt are not in the
 target boot image. `make deploy` copies them from the SDK into `/system/lib`.
@@ -160,7 +161,8 @@ ssh root@<target-ip> "/tmp/qbt -p <process-name> -c" | python3 qnx_backtrace/qbt
 
 `<process-name>` is a process-name placeholder. `qbt_symbolize.py` locates ELF files with
 symbols in the SDK by module name and BuildID. For your own executables and shared
-libraries outside the SDK, use `--lib NAME=ELF_PATH` (name = ELF path). The target ELF
+libraries outside the SDK, use `--lib DIR:DIR` to name the directories that hold them (searched
+with their subdirectories by module file name). The target ELF
 may be stripped; provide the same ELF from before stripping. Capturing pauses the
 process for about 0.2 s, with or without `-c`.
 

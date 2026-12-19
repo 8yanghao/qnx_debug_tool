@@ -20,14 +20,14 @@
 #   TARGET_PASS  Login password
 #
 # First source qnxsdp-env.sh and run make deploy in qnx_backtrace/.
-# Run make in tests/ to produce the host build/qmd_test_cxx ELF.
+# Run make in tests/ to produce the host build/qmd_test_cxx ELF (repo-root build/).
 
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO="$SCRIPT_DIR/../.."                          # Repository root
 SYMBOLIZE="$REPO/qnx_backtrace/qbt_symbolize.py"
-APP_SRC="$REPO/tests/build/qmd_test_cxx"           # Unstripped ELF on the host
+APP_SRC="$REPO/build/qmd_test_cxx"           # Unstripped ELF on the host
 TARGET_HOST="${TARGET_HOST:?请先设置 TARGET_HOST, 例如: export TARGET_HOST=root@<target-ip>}"
 TARGET_PASS="${TARGET_PASS:?请先设置 TARGET_PASS}"
 # sshpass -e reads the password from SSHPASS
@@ -46,6 +46,17 @@ workdir=""
 
 target() {
     "${SSH[@]}" "$@"
+}
+
+# Copy a file to the target, retrying a few times: an executable can stay busy for a
+# moment after its process ended (ETXTBSY), and the SSH connection fails now and then
+deploy_file() {
+    local attempt
+    for ((attempt = 0; attempt < 5; attempt++)); do
+        "${SCP[@]}" "$1" "$TARGET_HOST:$2" && return 0
+        sleep 1
+    done
+    return 1
 }
 
 fail() {
@@ -75,7 +86,7 @@ workdir="$(mktemp -d)"
 "$STRIP" -o "$workdir/qmd_test_cxx.stripped" "$APP_SRC" || fail "strip 失败"
 
 target "mkdir -p $TDIR && rm -rf $TDIR/*"
-"${SCP[@]}" "$APP_SRC" "$TARGET_HOST:$APP" || fail "部署测试程序失败"
+deploy_file "$APP_SRC" "$APP" || fail "部署测试程序失败"
 
 # Start the test program in hold mode and wait for the call chain
 start_app() {
@@ -89,10 +100,15 @@ start_app() {
 }
 
 stop_app() {
-    # Wait after kill: overwriting an executable that is still running fails with ETXTBSY
+    # Wait after kill: overwriting an executable that is still running fails with ETXTBSY.
+    # The file also stays busy for a moment after the process is gone, so wait until it
+    # can be opened again
     target "kill $pid 2>/dev/null
            n=0; while kill -0 $pid 2>/dev/null && [ \$n -lt 20 ]; do
                sleep 0.1; n=\$((n + 1))
+           done
+           m=0; while [ \$m -lt 50 ] && ! : >> $APP 2>/dev/null; do
+               sleep 0.1; m=\$((m + 1))
            done"
     pid=""
 }
@@ -121,12 +137,12 @@ capture() {
     target "kill -0 $pid" || fail "$CASE: qbt 抓取后测试进程已退出"
 }
 
-# Resolve with the host ELF and check: $1 controls whether --lib is passed
+# Resolve on the host and check: $1 controls whether --lib is passed
 symbolize_and_check() {
     local out="$workdir/$CASE.sym.txt"
 
     # shellcheck disable=SC2086
-    python3 "$SYMBOLIZE" ${1:+--lib "qmd_test_cxx=$APP_SRC"} \
+    python3 "$SYMBOLIZE" ${1:+--lib "$REPO/build"} \
         "$workdir/$CASE.txt.raw.txt" >"$out" 2>"$out.err"
     echo "==== [$CASE] host 侧符号化 ===="
     sed 's/  elf=.*//' "$out" | grep -v '^# map'
@@ -159,7 +175,8 @@ stop_app
 
 # ----------------------------------------------------- Case 2: stripped ELF
 
-"${SCP[@]}" "$workdir/qmd_test_cxx.stripped" "$TARGET_HOST:$APP" || fail "部署 strip 后的测试程序失败"
+deploy_file "$workdir/qmd_test_cxx.stripped" "$APP" \
+    || fail "部署 strip 后的测试程序失败"
 
 CASE=stripped-f
 echo
