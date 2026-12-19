@@ -35,6 +35,7 @@ qnx_debug_tool/
 ├── qnx_ftrace/           # qnx_ftrace scheduling trace analysis
 │   └── qnx_ftrace.py     #   Host .kev parser
 ├── tests/                # Test programs, integration scripts, unit tests
+├── build/                # Build output (qbt, libqmd.so, adb, test programs); not committed
 ├── docs/                 # Detailed tool documentation
 ├── mk/qnx.mk             # Shared Makefile settings (toolchain, deployment commands)
 └── Makefile              # Top-level entry point
@@ -73,13 +74,13 @@ make test          # Unit tests + on-target tests
 | 目标 | 作用 |
 |------|------|
 | `make` / `make all` | 编译 qbt、libqmd.so 和 adb |
-| `make qnx_adb` | 只编译 adb，产物为 `qnx_adb/build/adb` |
+| `make qnx_adb` | 只编译 adb |
+| `make clean` | 删除 `build/` 目录 |
 | `make deploy` | 部署到 target 的 `/tmp`，并把运行时库放到 `/system/lib` |
 | `make test-unit` | `qbt_symbolize.py`、`qnx_ftrace.py` 的单元测试（不需要 target） |
 | `make test` | 单元测试 + qbt 上板测试 + qmd 信号触发测试 |
 | `make lint` | 代码风格检查（ruff / black / clang-format / shellcheck） |
 | `make format` | 自动整理代码格式 |
-| `make clean` | 删除编译产物 |
 
 qbt 依赖的 `libbacktrace.so.1`、`libunwind-*` 不在 target 的 boot 镜像里，`make deploy`
 会从 SDK 把它们拷到 `/system/lib`。**target 重启后 `/system/lib` 会还原**，重启后重新

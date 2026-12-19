@@ -7,7 +7,9 @@
 #   make test-unit     # Run host unit tests only
 #   make lint          # Code style checks (black / ruff / clang-format / shellcheck)
 #   make format        # Format code automatically
-#   make clean
+#   make clean         # Remove build/
+#
+# Binaries (qbt, libqmd.so, adb and the test programs) are built in build/.
 #
 # Set target login details before deployment or on-target tests:
 #   export TARGET_HOST=root@<target-ip>
@@ -16,6 +18,9 @@
 TOOLS  := qnx_backtrace qmd qnx_adb
 LINT_DIRS := qnx_backtrace qmd qnx_ftrace tests
 C_SOURCES := qnx_backtrace/qbt.c qmd/qmd.c tests/qmd/*.c tests/qmd/*.cpp
+
+include mk/qnx.mk
+.DEFAULT_GOAL := all
 
 # Directory names cannot be normal prerequisites (always "up to date"); declare them phony
 .PHONY: $(TOOLS)
@@ -52,3 +57,4 @@ format:
 
 clean:
 	for d in $(TOOLS) tests; do $(MAKE) -C $$d clean; done
+	rm -rf $(BUILD_DIR)

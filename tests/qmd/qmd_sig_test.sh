@@ -21,14 +21,14 @@
 #
 # First run make deploy in qmd/, then make deploy in tests/.
 # Symbolization requires matching BuildIDs: the target qmd_test_cxx and the
-# host tests/build/qmd_test_cxx must come from the same build.
+# host build/qmd_test_cxx must come from the same build.
 
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO="$SCRIPT_DIR/../.."                          # Repository root
 SYMBOLIZE="$REPO/qnx_backtrace/qbt_symbolize.py"
-APP_ELF="$REPO/tests/build/qmd_test_cxx"          # Unstripped ELF on the host
+APP_ELF="$REPO/build/qmd_test_cxx"          # Unstripped ELF on the host
 TARGET_HOST="${TARGET_HOST:?请先设置 TARGET_HOST, 例如: export TARGET_HOST=root@<target-ip>}"
 TARGET_PASS="${TARGET_PASS:?请先设置 TARGET_PASS}"
 # sshpass -e reads the password from SSHPASS
@@ -126,7 +126,7 @@ lib_args=()
 if [ -f "$APP_ELF" ]; then
     lib_args=(--lib "qmd_test_cxx=$APP_ELF")
 else
-    echo "注意: host 上没有 tests/build/qmd_test_cxx, 报告中的测试程序帧只显示地址" >&2
+    echo "注意: host 上没有 build/qmd_test_cxx, 报告中的测试程序帧只显示地址" >&2
 fi
 
 echo

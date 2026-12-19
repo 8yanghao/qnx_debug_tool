@@ -20,14 +20,14 @@
 #   TARGET_PASS  Login password
 #
 # First source qnxsdp-env.sh and run make deploy in qnx_backtrace/.
-# Run make in tests/ to produce the host build/qmd_test_cxx ELF.
+# Run make in tests/ to produce the host build/qmd_test_cxx ELF (repo-root build/).
 
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO="$SCRIPT_DIR/../.."                          # Repository root
 SYMBOLIZE="$REPO/qnx_backtrace/qbt_symbolize.py"
-APP_SRC="$REPO/tests/build/qmd_test_cxx"           # Unstripped ELF on the host
+APP_SRC="$REPO/build/qmd_test_cxx"           # Unstripped ELF on the host
 TARGET_HOST="${TARGET_HOST:?请先设置 TARGET_HOST, 例如: export TARGET_HOST=root@<target-ip>}"
 TARGET_PASS="${TARGET_PASS:?请先设置 TARGET_PASS}"
 # sshpass -e reads the password from SSHPASS

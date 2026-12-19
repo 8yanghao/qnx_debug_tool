@@ -23,7 +23,7 @@ tests/
     └── test_qnx_ftrace.py      # qnx_ftrace.py unit tests (15 cases)
 ```
 
-测试程序编译到 `tests/build/`（不提交到仓库），部署到 target 的 `/tmp`。
+测试程序和其他二进制一起编译到项目根目录的 `build/`（不提交到仓库），部署到 target 的 `/tmp`。
 
 ## 运行
 
@@ -72,7 +72,7 @@ python3 -m unittest discover -s tests/qnx_ftrace
 4 个用例都要求解析出的调用链是
 `hold_inner(unsigned long) hold_middle(unsigned long) hold_outer() main _start`。
 
-host 上的 `tests/build/qmd_test_cxx` 必须和 target 上运行的是同一次编译的产物，
+host 上的 `build/qmd_test_cxx` 必须和 target 上运行的是同一次编译的产物，
 `make test-qbt` 每次都会重新编译并部署，这一点由测试本身保证。脚本结束时（包括失败时）
 会结束测试进程并删除 target 上的 `/tmp/qbt_test`。
 

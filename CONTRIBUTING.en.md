@@ -95,7 +95,8 @@ Additional conventions:
 - Place tests under the corresponding tool directory in `tests/`; tool
   directories contain only the tools' own source code.
 - Do not commit build artifacts (already covered by `.gitignore`). Keep C / C++
-  build outputs in their respective directories or in `tests/build/`.
+  build outputs in `build/` at the repository root (the location is defined as
+  `BUILD_DIR` in `mk/qnx.mk`); do not write them into source directories.
 - Update the corresponding documentation under `docs/` when usage or behavior
   changes. Update the [changelog](CHANGELOG.en.md) when the version changes, and
   keep its Chinese and English versions synchronized.

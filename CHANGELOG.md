@@ -27,6 +27,9 @@
 
 ### 变更
 
+- 所有二进制（`qbt`、`libqmd.so`、`adb` 和测试程序）统一编译到项目根目录的 `build/`，
+  不再输出到各自的源码目录；位置由 `mk/qnx.mk` 的 `BUILD_DIR` 定义，可用
+  `make BUILD_DIR=<目录>` 修改，`make clean` 删除整个目录。
 - 工具文档从各目录的 `README.md` 移到 `docs/` 下：`qbt.md`、`qmd.md`、`qnx_ftrace.md`、
   `testing.md`，并新增文档索引和 QNX 平台备忘。内容只有少量调整，主要是统一了命令的
   执行目录，并把测试说明合并到 `testing.md`。

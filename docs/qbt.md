@@ -114,7 +114,7 @@ make -C qnx_backtrace deploy    # Build + deploy runtime libraries + install qbt
 
 | 目标 | 作用 |
 |------|------|
-| `make` | 只编译（默认 aarch64le，`make ARCH=x86_64` 可换架构） |
+| `make` | 只编译，产物在项目根目录的 `build/qbt`（默认 aarch64le，`make ARCH=x86_64` 可换架构） |
 | `make deploy` | 编译，部署运行时库到 `/system/lib`，部署 qbt 到 `/tmp` |
 | `make deploy-libs` | 只部署运行时库 |
 | `make deploy-bin` | 只部署 qbt |
@@ -236,7 +236,7 @@ python3 qnx_backtrace/qbt_symbolize.py [选项] [文件|-]    # Read stdin when 
 用 SDK 的 `addr2line` 处理带调试信息（`-g`）的 ELF，地址就是栈帧里的偏移：
 
 ```bash
-$QNX_HOST/usr/bin/ntoaarch64-addr2line -f -C -e tests/build/qmd_test_cxx 0x1a10 0x179c
+$QNX_HOST/usr/bin/ntoaarch64-addr2line -f -C -e build/qmd_test_cxx 0x1a10 0x179c
 hold_inner(unsigned long) [clone .isra.0]
 <仓库路径>/tests/qmd/qmd_test_cxx.cpp:207
 main

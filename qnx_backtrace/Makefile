@@ -14,7 +14,7 @@ include ../mk/qnx.mk
 # check-env appears first in mk/qnx.mk; override the default goal here
 .DEFAULT_GOAL := all
 
-BIN   := qbt
+BIN   := $(BUILD_DIR)/qbt
 SRC   := qbt.c
 # -g retains debug information for host-side source-line lookup with addr2line
 CFLAGS := -O2 -Wall -g
@@ -24,15 +24,15 @@ LDLIBS := -lbacktrace -lunwind-nto -lunwind-$(UNWIND_NAME) -lunwind
 
 all: check-env $(BIN)
 
-$(BIN): $(SRC)
+$(BIN): $(SRC) | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
 deploy: check-target deploy-libs deploy-bin
 
 deploy-bin: check-target all
-	$(SCP) $(BIN) $(TARGET_HOST):$(BIN_DIR)/$(BIN)
-	$(SSH) "chmod +x $(BIN_DIR)/$(BIN)"
-	@echo "deployed to $(TARGET_HOST):$(BIN_DIR)/$(BIN)"
+	$(SCP) $(BIN) $(TARGET_HOST):$(BIN_DIR)/$(notdir $(BIN))
+	$(SSH) "chmod +x $(BIN_DIR)/$(notdir $(BIN))"
+	@echo "deployed to $(TARGET_HOST):$(BIN_DIR)/$(notdir $(BIN))"
 
 test: check-target
 	$(MAKE) -C ../tests test-qbt

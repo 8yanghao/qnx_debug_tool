@@ -1,8 +1,6 @@
 # Build artifacts
-/qnx_backtrace/qbt
-/qmd/libqmd.so
-/tests/build/
-/qnx_adb/build/
+# Everything the Makefiles build goes here (qbt, libqmd.so, adb, test programs)
+/build/
 
 # Python
 __pycache__/

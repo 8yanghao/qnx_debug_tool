@@ -31,6 +31,10 @@ This file records changes to qnx_debug_tool. Its format follows
 
 ### Changed
 
+- All binaries (`qbt`, `libqmd.so`, `adb`, and the test programs) are now built into `build/`
+  at the repository root instead of each tool's source directory. The location is defined as
+  `BUILD_DIR` in `mk/qnx.mk`; change it with `make BUILD_DIR=<dir>`, and `make clean` removes
+  the whole directory.
 - Moved tool documentation from per-directory `README.md` files into `docs/`:
   `qbt.md`, `qmd.md`, `qnx_ftrace.md`, and `testing.md`. Added a documentation index
   and QNX platform notes. Content changes are minor: mainly consistent command

@@ -99,7 +99,7 @@ Make targets under `qnx_backtrace/`:
 
 | Target | Purpose |
 |--------|---------|
-| `make` | Build only (aarch64le by default; use `make ARCH=x86_64` to change architecture) |
+| `make` | Build only; output is `build/qbt` in the repository root (aarch64le by default; use `make ARCH=x86_64` to change architecture) |
 | `make deploy` | Build, deploy runtime libraries to `/system/lib`, and deploy qbt to `/tmp` |
 | `make deploy-libs` | Deploy runtime libraries only |
 | `make deploy-bin` | Deploy qbt only |
@@ -215,7 +215,7 @@ Symbolized output and diagnostics:
 The symbolizer only searches symbol tables. It provides function names and offsets within functions, not source file line numbers. For line numbers, use the SDK's `addr2line` with an ELF containing debug information (`-g`); the address is the offset shown in the stack frame:
 
 ```bash
-$QNX_HOST/usr/bin/ntoaarch64-addr2line -f -C -e tests/build/qmd_test_cxx 0x1a10 0x179c
+$QNX_HOST/usr/bin/ntoaarch64-addr2line -f -C -e build/qmd_test_cxx 0x1a10 0x179c
 hold_inner(unsigned long) [clone .isra.0]
 <repo-root>/tests/qmd/qmd_test_cxx.cpp:207
 main

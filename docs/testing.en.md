@@ -27,7 +27,7 @@ tests/
     └── test_qnx_ftrace.py      # qnx_ftrace.py unit tests (15)
 ```
 
-Test programs are built into `tests/build/` (not committed to the repository) and deployed to `/tmp` on the target.
+Test programs are built into `build/` in the repository root, together with the other binaries (not committed to the repository), and deployed to `/tmp` on the target.
 
 ## Running tests
 
@@ -77,7 +77,7 @@ fixed call chain `_start ← main ← hold_outer ← hold_middle ← hold_inner`
 All 4 cases require the resolved call chain to be
 `hold_inner(unsigned long) hold_middle(unsigned long) hold_outer() main _start`.
 
-The host's `tests/build/qmd_test_cxx` must come from the same build as the executable running on the
+The host's `build/qmd_test_cxx` must come from the same build as the executable running on the
 target. `make test-qbt` rebuilds and deploys every time, so the test itself ensures this. When the script
 exits (including on failure), it stops the test process and removes `/tmp/qbt_test` on the target.
 

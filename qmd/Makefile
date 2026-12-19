@@ -19,7 +19,7 @@ include ../mk/qnx.mk
 # check-env appears first in mk/qnx.mk; override the default goal here
 .DEFAULT_GOAL := all
 
-LIB   := libqmd.so
+LIB   := $(BUILD_DIR)/libqmd.so
 SRC   := qmd.c
 CFLAGS := -shared -fPIC -O2 -Wall -g
 LDLIBS := -lbacktrace -lunwind
@@ -28,14 +28,14 @@ LDLIBS := -lbacktrace -lunwind
 
 all: check-env $(LIB)
 
-$(LIB): $(SRC)
+$(LIB): $(SRC) | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
 deploy: check-target deploy-libs deploy-bin
 
 deploy-bin: check-target all
-	$(SCP) $(LIB) $(TARGET_HOST):$(BIN_DIR)/$(LIB)
-	@echo "deployed $(LIB) to $(TARGET_HOST):$(BIN_DIR)/$(LIB)"
+	$(SCP) $(LIB) $(TARGET_HOST):$(BIN_DIR)/$(notdir $(LIB))
+	@echo "deployed $(notdir $(LIB)) to $(TARGET_HOST):$(BIN_DIR)/$(notdir $(LIB))"
 
 test-signal: check-target
 	$(MAKE) -C ../tests test-signal

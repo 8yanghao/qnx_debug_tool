@@ -197,11 +197,10 @@ make -C qmd deploy     # Build libqmd.so and deploy it with runtime libraries to
 
 `make deploy` does two things: copies `libbacktrace.so.1`, `libunwind-nto.so.0`, and `libunwind-aarch64.so.8` from the SDK to `/system/lib` on the target, and copies `libqmd.so` to `/tmp`. The test programs `qmd_test` and `qmd_test_cxx` are under `tests/`; use `make -C tests deploy` to build and deploy them to `/tmp`. **`/system/lib` is reset after the target reboots.** After a reboot, run `make deploy` from the project root to restore qbt, libqmd.so, runtime libraries, and test programs in one step.
 
-Build separately:
+Build separately (the output is `build/libqmd.so` in the repository root):
 
 ```bash
-cd qmd
-qcc -Vgcc_ntoaarch64le -shared -fPIC -O2 -Wall -g -o libqmd.so qmd.c -lbacktrace -lunwind
+make -C qmd
 ```
 
 ### 3.2 Run

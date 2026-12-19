@@ -22,7 +22,7 @@ source <qnx-sdp-root>/qnxsdp-env.sh
 make qnx_adb
 ```
 
-The output is `qnx_adb/build/adb`, targeting aarch64le by default. Its only dynamic dependencies are
+The output is `build/adb` in the repository root, targeting aarch64le by default. Its only dynamic dependencies are
 QNX's own `libsocket.so.4`, `libc.so.6`, and `libgcc_s.so.1`. The top-level `make` also builds adb.
 
 After configuring the project's shared `TARGET_HOST` / `TARGET_PASS` environment variables, deploy it separately with:

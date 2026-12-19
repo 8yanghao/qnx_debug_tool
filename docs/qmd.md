@@ -237,11 +237,10 @@ make -C qmd deploy     # Build libqmd.so and deploy it with runtime libraries to
 编译并部署到 `/tmp`。**target 重启后 `/system/lib` 会还原**，重启后在项目根目录执行
 `make deploy` 可以一次恢复 qbt、libqmd.so、运行时库和测试程序。
 
-单独编译：
+单独编译（产物在项目根目录的 `build/libqmd.so`）：
 
 ```bash
-cd qmd
-qcc -Vgcc_ntoaarch64le -shared -fPIC -O2 -Wall -g -o libqmd.so qmd.c -lbacktrace -lunwind
+make -C qmd
 ```
 
 ### 3.2 运行

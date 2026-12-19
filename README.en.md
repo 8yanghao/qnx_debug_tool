@@ -35,6 +35,7 @@ qnx_debug_tool/
 ├── qnx_ftrace/           # qnx_ftrace scheduling trace analysis
 │   └── qnx_ftrace.py     #   Host .kev parser
 ├── tests/                # Test programs, integration scripts, unit tests
+├── build/                # Build output (qbt, libqmd.so, adb, test programs); not committed
 ├── docs/                 # Detailed tool documentation
 ├── mk/qnx.mk             # Shared Makefile settings (toolchain, deployment commands)
 └── Makefile              # Top-level entry point
@@ -77,13 +78,13 @@ Replace `<qnx-sdp-root>` with the QNX SDP root directory.
 | Target | Purpose |
 |--------|---------|
 | `make` / `make all` | Build qbt, libqmd.so, and adb |
-| `make qnx_adb` | Build only adb; output: `qnx_adb/build/adb` |
+| `make qnx_adb` | Build only adb |
+| `make clean` | Remove the `build/` directory |
 | `make deploy` | Deploy to `/tmp` on the target and install runtime libraries in `/system/lib` |
 | `make test-unit` | Symbolization and ftrace unit tests (no target required) |
 | `make test` | Unit tests + on-target qbt tests + qmd signal-triggered tests |
 | `make lint` | Style checks (ruff / black / clang-format / shellcheck) |
 | `make format` | Automatically format code |
-| `make clean` | Remove build artifacts |
 
 The `libbacktrace.so.1` and `libunwind-*` libraries required by qbt are not in the
 target boot image. `make deploy` copies them from the SDK into `/system/lib`.

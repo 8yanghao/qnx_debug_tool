@@ -1,6 +1,6 @@
 # tests — Test programs and cases for qmd / qbt
 #
-# Test programs are built in build/ and deployed to /tmp on target.
+# Test programs are built in ../build/ (see BUILD_DIR in mk/qnx.mk) and deployed to /tmp on target.
 #
 # Usage (first source qnxsdp-env.sh and export TARGET_HOST / TARGET_PASS):
 #   make               # Build test programs
@@ -19,7 +19,7 @@ include ../mk/qnx.mk
 # check-env appears first in mk/qnx.mk; override the default goal here
 .DEFAULT_GOAL := all
 
-BUILD       := build
+BUILD       := $(BUILD_DIR)
 BINS        := qmd_test qmd_test_cxx bt_self_test
 BIN_TARGETS := $(addprefix $(BUILD)/,$(BINS))
 TEST_DIRS   := qnx_backtrace qnx_ftrace
@@ -33,9 +33,6 @@ CFLAGS_SELF := -O0 -Wall -g
 .PHONY: all deploy test test-unit test-qbt test-signal clean
 
 all: check-env $(BIN_TARGETS)
-
-$(BUILD):
-	mkdir -p $(BUILD)
 
 $(BUILD)/qmd_test: qmd/qmd_test.c | $(BUILD)
 	$(CC) $(CFLAGS_C) -o $@ $<
@@ -66,4 +63,4 @@ test-signal: check-target deploy
 test: test-unit test-qbt test-signal
 
 clean:
-	rm -rf $(BUILD)
+	rm -f $(BIN_TARGETS)
