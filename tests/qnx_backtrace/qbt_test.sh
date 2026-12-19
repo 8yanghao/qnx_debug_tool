@@ -48,6 +48,17 @@ target() {
     "${SSH[@]}" "$@"
 }
 
+# Copy a file to the target, retrying a few times: an executable can stay busy for a
+# moment after its process ended (ETXTBSY), and the SSH connection fails now and then
+deploy_file() {
+    local attempt
+    for ((attempt = 0; attempt < 5; attempt++)); do
+        "${SCP[@]}" "$1" "$TARGET_HOST:$2" && return 0
+        sleep 1
+    done
+    return 1
+}
+
 fail() {
     echo "FAIL: $*" >&2
     exit 1
@@ -75,7 +86,7 @@ workdir="$(mktemp -d)"
 "$STRIP" -o "$workdir/qmd_test_cxx.stripped" "$APP_SRC" || fail "strip 失败"
 
 target "mkdir -p $TDIR && rm -rf $TDIR/*"
-"${SCP[@]}" "$APP_SRC" "$TARGET_HOST:$APP" || fail "部署测试程序失败"
+deploy_file "$APP_SRC" "$APP" || fail "部署测试程序失败"
 
 # Start the test program in hold mode and wait for the call chain
 start_app() {
@@ -89,10 +100,15 @@ start_app() {
 }
 
 stop_app() {
-    # Wait after kill: overwriting an executable that is still running fails with ETXTBSY
+    # Wait after kill: overwriting an executable that is still running fails with ETXTBSY.
+    # The file also stays busy for a moment after the process is gone, so wait until it
+    # can be opened again
     target "kill $pid 2>/dev/null
            n=0; while kill -0 $pid 2>/dev/null && [ \$n -lt 20 ]; do
                sleep 0.1; n=\$((n + 1))
+           done
+           m=0; while [ \$m -lt 50 ] && ! : >> $APP 2>/dev/null; do
+               sleep 0.1; m=\$((m + 1))
            done"
     pid=""
 }
@@ -159,7 +175,8 @@ stop_app
 
 # ----------------------------------------------------- Case 2: stripped ELF
 
-"${SCP[@]}" "$workdir/qmd_test_cxx.stripped" "$TARGET_HOST:$APP" || fail "部署 strip 后的测试程序失败"
+deploy_file "$workdir/qmd_test_cxx.stripped" "$APP" \
+    || fail "部署 strip 后的测试程序失败"
 
 CASE=stripped-f
 echo
