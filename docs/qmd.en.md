@@ -50,7 +50,7 @@ The target only outputs addresses; all symbolization happens on the host. The re
 
 | Module | Main symbols | Responsibility |
 |--------|--------------|----------------|
-| Configuration | `qmd_track` `qmd_bt_depth` `qmd_dump_path` | Populated from `QMD_OPTIONS` / `QMD_DUMP_FILE` |
+| Configuration | `qmd_track` `qmd_bt_depth` `qmd_dump_path` `qmd_report_dir` | Populated from `QMD_OPTIONS` / `QMD_DUMP_FILE` / `QMD_REPORT_DIR` |
 | Real functions | `real_malloc` … `real_valloc` | Lazily loaded pointers to libc implementations |
 | Bootstrap arena | `boot_arena` `boot_alloc` `is_boot_ptr` | Fallback memory for allocations made by `dlsym` itself during initialization |
 | Record storage | `alloc_rec_t` `qmd_buckets` `rec_new` `rec_insert` `rec_remove` | Allocation-record hash table and record pool |
@@ -135,7 +135,7 @@ typedef struct alloc_rec {
 Procedure:
 
 1. Check for reentry (`qmd_dumping`) and set `in_hook = 1`.
-2. Open the file with `open()` according to `QMD_DUMP_FILE` (default `/tmp/qmd.%d.txt`, with `%d` replaced by pid). Each dump overwrites the same file.
+2. Open the report file with `open()`. Each dump overwrites the same file. With `QMD_DUMP_FILE` set, that path is used (with `%d` replaced by pid). Otherwise the report is `qmd.<pid>.txt` in the directory given by `QMD_REPORT_DIR` (default `/tmp`); when the file cannot be opened there, the same file name under `/var` is used instead and a notice is printed on stderr.
 3. Take the lock, traverse all buckets, copy pointers to live records into a temporary `mmap` array, and `qsort` them by size in descending order.
 4. Write the header statistics.
 5. Obtain the memory map with `bt_load_memmap`, read each module's ELF `NT_GNU_BUILD_ID`, and output `# map` lines.
@@ -225,7 +225,8 @@ Other environment variables:
 
 | Variable | Description |
 |----------|-------------|
-| `QMD_DUMP_FILE` | Report path, default `/tmp/qmd.%d.txt`, with `%d` replaced by pid. The path is used as a `snprintf` format string, so do not include `%` except for `%d` |
+| `QMD_REPORT_DIR` | Report directory, `/tmp` by default. The report is `qmd.<pid>.txt` in this directory; when the file cannot be created there (for example, the directory does not exist or is not writable), the report is written to `/var` instead and a notice is printed on stderr |
+| `QMD_DUMP_FILE` | Full path of the report; when set, `QMD_REPORT_DIR` is not used. `%d` is replaced by pid. The path is used as a `snprintf` format string, so do not include `%` except for `%d` |
 | `LD_PRELOAD` | Absolute path to `libqmd.so` |
 
 Unrecognized options are ignored with a diagnostic on stderr.

@@ -78,7 +78,7 @@ make test          # Unit tests + on-target tests
 | `make clean` | 删除 `build/` 目录 |
 | `make deploy` | 部署到 target 的 `/tmp`，并把运行时库放到 `/system/lib` |
 | `make test-unit` | `qbt_symbolize.py`、`qnx_ftrace.py` 的单元测试（不需要 target） |
-| `make test` | 单元测试 + qbt 上板测试 + qmd 信号触发测试 |
+| `make test` | 单元测试 + qbt 上板测试 + qmd 信号触发和报告目录测试 |
 | `make lint` | 代码风格检查（ruff / black / clang-format / shellcheck） |
 | `make format` | 自动整理代码格式 |
 

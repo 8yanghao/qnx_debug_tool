@@ -29,6 +29,10 @@ This file records changes to qnx_debug_tool. Its format follows
   shells on QNX8, integrated with the shared QNX build and deployment workflow.
   See [docs/adb.en.md](docs/adb.en.md).
 
+- qmd can now take the report directory from the environment variable `QMD_REPORT_DIR`
+  (default `/tmp`). When the report cannot be created there, it is written to `/var` instead and a
+  notice is printed on stderr. `QMD_DUMP_FILE` still names the full report path. Added the
+  on-target test `make -C tests test-report-dir`.
 ### Changed
 
 - All binaries (`qbt`, `libqmd.so`, `adb`, and the test programs) are now built into `build/`

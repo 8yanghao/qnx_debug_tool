@@ -18,7 +18,8 @@ tests/
 │   ├── qmd_test.c        # C test program: 4 intentional leaks + 200 normal allocation/free iterations
 │   ├── qmd_test_cxx.cpp  # C++ test program: 8 leak patterns; loop mode leaks repeatedly; hold mode stays in a fixed call chain
 │   ├── bt_self_test.c    # Verify current-thread self-backtracing (unw_backtrace)
-│   └── qmd_sig_test.sh   # qmd: SIGUSR2-triggered leak-report integration test (requires target)
+│   ├── qmd_sig_test.sh   # qmd: SIGUSR2-triggered leak-report integration test (requires target)
+│   └── qmd_report_dir_test.sh   # qmd: report directory and fallback integration test, 4 cases (requires target)
 ├── qnx_backtrace/
 │   ├── qbt_test.sh       # qbt: backtrace + symbolization integration test, 4 cases (requires target)
 │   ├── test_qbt_symbolize.py   # qbt_symbolize.py unit tests (17)
@@ -41,11 +42,12 @@ export TARGET_HOST=root@<target-ip> TARGET_PASS=<password>
 | Unit tests | `make test-unit` | No | `test_*.py` in each directory under `tests/` |
 | qbt integration tests | `make -C tests test-qbt` | Yes | `qnx_backtrace/qbt_test.sh` |
 | qmd signal-trigger tests | `make -C tests test-signal` | Yes | `qmd/qmd_sig_test.sh` |
-| All | `make test` | Yes | All three above |
+| qmd report directory tests | `make -C tests test-report-dir` | Yes | `qmd/qmd_report_dir_test.sh` |
+| All | `make test` | Yes | All four above |
 
 Unit tests require only Python 3.10+, not the QNX SDK.
-The two on-target tests require their respective tools to have been deployed: `test-qbt` needs qbt,
-and `test-signal` needs `libqmd.so`. Running `make deploy` once from the project root meets these
+The three on-target tests require their respective tools to have been deployed: `test-qbt` needs qbt,
+and `test-signal` and `test-report-dir` need `libqmd.so`. Running `make deploy` once from the project root meets these
 requirements; redeploy after the target reboots.
 
 ## Unit tests
@@ -137,6 +139,23 @@ qmd: 30 leaks, 80920 bytes -> /tmp/qmd.7884820.txt (signal)
 
 See [qmd.en.md](qmd.en.md) section 3.3 for additional allocations in the report and effects such as
 signals interrupting `sleep`.
+
+## qmd report directory tests
+
+The script `tests/qmd/qmd_report_dir_test.sh` runs `qmd_test` 4 times on the target (it writes its
+report on exit) and takes the report path from the summary line on stderr to check its directory.
+Existing reports `/tmp/qmd.*.txt` and `/var/qmd.*.txt` on the target are removed.
+
+| Case | Pass condition |
+|------|----------------|
+| No environment variable set | The report is `/tmp/qmd.<pid>.txt` |
+| `QMD_REPORT_DIR` names a directory | The report is `qmd.<pid>.txt` in that directory |
+| `QMD_REPORT_DIR` names a directory that does not exist | The report is `/var/qmd.<pid>.txt`, and stderr states which directory was replaced by `/var` |
+| Both `QMD_DUMP_FILE` and `QMD_REPORT_DIR` set | The report is the file named by `QMD_DUMP_FILE` |
+
+The third case simulates an unusable directory with one that does not exist. An unusable `/tmp`
+itself (read-only or full, for example) takes the same code path, but the test does not create that
+condition. See section 3.2 of [qmd.md](qmd.md) for usage.
 
 ## Test programs for manual validation
 

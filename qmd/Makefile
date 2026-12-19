@@ -6,6 +6,7 @@
 #   make deploy-libs   # Deploy runtime libraries only (/system/lib resets on target reboot)
 #   make deploy-bin    # Deploy libqmd.so only
 #   make test-signal   # Verify SIGUSR2-triggered leak reports on target (test code in ../tests/)
+#   make test-report-dir  # Verify the report directory and its fallback on target
 #   make clean
 #
 # Run on target:
@@ -24,7 +25,7 @@ SRC   := qmd.c
 CFLAGS := -shared -fPIC -O2 -Wall -g
 LDLIBS := -lbacktrace -lunwind
 
-.PHONY: all deploy deploy-bin test-signal clean
+.PHONY: all deploy deploy-bin test-signal test-report-dir clean
 
 all: check-env $(LIB)
 
@@ -39,6 +40,9 @@ deploy-bin: check-target all
 
 test-signal: check-target
 	$(MAKE) -C ../tests test-signal
+
+test-report-dir: check-target
+	$(MAKE) -C ../tests test-report-dir
 
 clean:
 	rm -f $(LIB)

@@ -8,6 +8,7 @@
 #   make test-unit     # Host unit tests (qbt_symbolize.py, qnx_ftrace.py); no target needed
 #   make test-qbt      # Verify qbt backtraces and symbolization on target (4 cases)
 #   make test-signal   # Verify qmd SIGUSR2 leak reports on target
+#   make test-report-dir  # Verify where qmd writes its report on target (4 cases)
 #   make test          # All of the above
 #   make clean
 #
@@ -30,7 +31,7 @@ CFLAGS_C   := -O0 -Wall -g
 CFLAGS_CXX := -O2 -Wall -g
 CFLAGS_SELF := -O0 -Wall -g
 
-.PHONY: all deploy test test-unit test-qbt test-signal clean
+.PHONY: all deploy test test-unit test-qbt test-signal test-report-dir clean
 
 all: check-env $(BIN_TARGETS)
 
@@ -60,7 +61,10 @@ test-qbt: check-target deploy
 test-signal: check-target deploy
 	./qmd/qmd_sig_test.sh
 
-test: test-unit test-qbt test-signal
+test-report-dir: check-target deploy
+	./qmd/qmd_report_dir_test.sh
+
+test: test-unit test-qbt test-signal test-report-dir
 
 clean:
 	rm -f $(BIN_TARGETS)

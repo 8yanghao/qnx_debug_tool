@@ -24,6 +24,9 @@
 - 精简 adb `qnx_adb`：QNX8 上的无认证 TCP connect、交互/非交互 shell，
   接入统一 QNX 构建和部署；文档见 `docs/adb.md`。
 
+- qmd 可以用环境变量 `QMD_REPORT_DIR` 指定泄漏报告的目录（默认 `/tmp`）。在该目录下无法
+  创建报告时，改写到 `/var`，并在 stderr 上提示。`QMD_DUMP_FILE` 仍然用来指定完整路径。
+  新增上板测试 `make -C tests test-report-dir`。
 
 ### 变更
 

@@ -51,7 +51,7 @@ BuildID，`qbt_symbolize.py` 据此在 SDK 中找到同一份 ELF，把地址翻
 
 | 模块 | 主要符号 | 职责 |
 |------|----------|------|
-| 配置 | `qmd_track` `qmd_bt_depth` `qmd_dump_path` | 由 `QMD_OPTIONS` / `QMD_DUMP_FILE` 填充 |
+| 配置 | `qmd_track` `qmd_bt_depth` `qmd_dump_path` `qmd_report_dir` | 由 `QMD_OPTIONS` / `QMD_DUMP_FILE` / `QMD_REPORT_DIR` 填充 |
 | 真实函数 | `real_malloc` … `real_valloc` | 懒加载的 libc 实现指针 |
 | 引导区 | `boot_arena` `boot_alloc` `is_boot_ptr` | 初始化期间 `dlsym` 自身分配的兜底内存 |
 | 记录存储 | `alloc_rec_t` `qmd_buckets` `rec_new` `rec_insert` `rec_remove` | 分配记录的哈希表与记录池 |
@@ -159,8 +159,9 @@ typedef struct alloc_rec {
 流程：
 
 1. 重入检查（`qmd_dumping`），置 `in_hook = 1`。
-2. 按 `QMD_DUMP_FILE`（默认 `/tmp/qmd.%d.txt`，`%d` 替换为 pid）用 `open()` 打开
-   文件，每次 dump 覆盖同一个文件。
+2. 用 `open()` 打开报告文件，每次 dump 覆盖同一个文件。设置了 `QMD_DUMP_FILE` 时按它
+   打开（`%d` 替换为 pid）；否则写到 `QMD_REPORT_DIR`（默认 `/tmp`）下的 `qmd.<pid>.txt`，
+   打开失败时改用 `/var` 下的同名文件，并在 stderr 上说明。
 3. 加锁，遍历所有桶，把存活记录的指针拷到一个 `mmap` 的临时数组里，按大小
    降序 `qsort`。
 4. 写头部统计。
@@ -265,7 +266,8 @@ kill -USR2 <pid>
 
 | 变量 | 说明 |
 |------|------|
-| `QMD_DUMP_FILE` | 报告路径，默认 `/tmp/qmd.%d.txt`，`%d` 替换为 pid。路径作为 `snprintf` 的格式串使用，所以除 `%d` 外不要含有 `%` |
+| `QMD_REPORT_DIR` | 报告目录，默认 `/tmp`。报告写到该目录下的 `qmd.<pid>.txt`；在该目录下无法创建文件时（例如目录不存在或不可写），改写到 `/var`，并在 stderr 上提示 |
+| `QMD_DUMP_FILE` | 报告的完整路径，设置后不再使用 `QMD_REPORT_DIR`。`%d` 替换为 pid。路径作为 `snprintf` 的格式串使用，所以除 `%d` 外不要含有 `%` |
 | `LD_PRELOAD` | 指向 `libqmd.so` 的绝对路径 |
 
 未识别的选项会被忽略并在 stderr 提示。

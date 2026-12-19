@@ -82,7 +82,7 @@ Replace `<qnx-sdp-root>` with the QNX SDP root directory.
 | `make clean` | Remove the `build/` directory |
 | `make deploy` | Deploy to `/tmp` on the target and install runtime libraries in `/system/lib` |
 | `make test-unit` | Symbolization and ftrace unit tests (no target required) |
-| `make test` | Unit tests + on-target qbt tests + qmd signal-triggered tests |
+| `make test` | Unit tests + on-target qbt tests + qmd signal-triggered and report-directory tests |
 | `make lint` | Style checks (ruff / black / clang-format / shellcheck) |
 | `make format` | Automatically format code |
 
