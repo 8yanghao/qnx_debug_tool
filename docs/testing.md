@@ -18,7 +18,7 @@ tests/
 │   └── qmd_report_dir_test.sh   # qmd report directory and fallback integration test (4 cases, target required)
 ├── qnx_backtrace/
 │   ├── qbt_test.sh       # qbt backtrace/symbolization integration tests: 4 cases (target required)
-│   ├── test_qbt_symbolize.py   # qbt_symbolize.py unit tests (17 cases)
+│   ├── test_qbt_symbolize.py   # qbt_symbolize.py unit tests (25 cases)
 │   └── testdata/io-sock_backtrace.txt   # Multithreaded capture sample (io-sock, 39 threads)
 └── qnx_ftrace/
     └── test_qnx_ftrace.py      # qnx_ftrace.py unit tests (15 cases)
@@ -49,7 +49,7 @@ export TARGET_HOST=root@<target-ip> TARGET_PASS=<密码>
 
 | 文件 | 个数 | 覆盖内容 |
 |------|------|----------|
-| `tests/qnx_backtrace/test_qbt_symbolize.py` | 17 | ELF 内符号查找、泄漏聚合、C++ 名字还原、符号化流程 |
+| `tests/qnx_backtrace/test_qbt_symbolize.py` | 25 | ELF 内符号查找、按模块名在目录中查找 ELF、泄漏聚合、C++ 名字还原、符号化流程 |
 | `tests/qnx_ftrace/test_qnx_ftrace.py` | 15 | 头解析、时间戳回绕、组合事件解码、名字解析、切换重建、抢占、去重、多 CPU、报告格式、过滤 |
 
 单元测试用 Python 标准库的 `unittest`，也可以用 pytest 运行：

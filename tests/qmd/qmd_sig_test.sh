@@ -124,7 +124,7 @@ done
 
 lib_args=()
 if [ -f "$APP_ELF" ]; then
-    lib_args=(--lib "qmd_test_cxx=$APP_ELF")
+    lib_args=(--lib "$REPO/build")
 else
     echo "注意: host 上没有 build/qmd_test_cxx, 报告中的测试程序帧只显示地址" >&2
 fi

@@ -121,12 +121,12 @@ capture() {
     target "kill -0 $pid" || fail "$CASE: qbt 抓取后测试进程已退出"
 }
 
-# Resolve with the host ELF and check: $1 controls whether --lib is passed
+# Resolve on the host and check: $1 controls whether --lib is passed
 symbolize_and_check() {
     local out="$workdir/$CASE.sym.txt"
 
     # shellcheck disable=SC2086
-    python3 "$SYMBOLIZE" ${1:+--lib "qmd_test_cxx=$APP_SRC"} \
+    python3 "$SYMBOLIZE" ${1:+--lib "$REPO/build"} \
         "$workdir/$CASE.txt.raw.txt" >"$out" 2>"$out.err"
     echo "==== [$CASE] host 侧符号化 ===="
     sed 's/  elf=.*//' "$out" | grep -v '^# map'

@@ -388,12 +388,12 @@ mangled 名字。C++ 程序的聚合结果示例：
 
 **target 上的 ELF 是 strip 过的也可以解析。** dump 里只有 `模块+偏移` 和 BuildID，
 符号全部由 host 侧的 ELF 提供，所以 target 上不需要带符号。做法是保留 strip 之前
-的那份 ELF，在 host 侧指定：
+的那份 ELF，在 host 侧用 `--lib` 给出它所在的目录（脚本在每个目录及其子目录里按
+模块的文件名查找，多个目录用 `:` 分隔）：
 
 ```bash
 python3 qnx_backtrace/qbt_symbolize.py --leaks \
-    --lib your-app=/path/unstripped/your-app \
-    --lib libfoo.so=/path/unstripped/libfoo.so qmd.<pid>.txt
+    --lib "/path/unstripped:~/workspace/qnx/qnx_debug_tool/build" qmd.<pid>.txt
 
 # Or use SDK addr2line directly; the offset is the ELF virtual address
 ntoaarch64-addr2line -f -C -e /path/unstripped/libfoo.so 0x620
@@ -408,14 +408,14 @@ ntoaarch64-addr2line -f -C -e /path/unstripped/libfoo.so 0x620
   但没有行号，静态函数也解析不出来。
 
 ELF 查找规则：按模块 basename 加 BuildID 在 SDK 的 `target/qnx/aarch64le/`
-各目录下匹配。自定义程序不在 SDK 里，需要手动指定：
+各目录下匹配。自定义程序不在 SDK 里，用 `--lib` 给出它所在的目录：
 
 ```bash
-python3 qnx_backtrace/qbt_symbolize.py --leaks --lib your-app=/path/to/your-app qmd.<pid>.txt
+python3 qnx_backtrace/qbt_symbolize.py --leaks --lib /path/to/your-build-dir qmd.<pid>.txt
 ```
 
 `libqmd.so` 自身不在搜索路径中时会显示 `[no elf]`，不影响结果；要显示它的函数名
-可加 `--dir qmd`。
+可加 `--lib build`（在本仓库根目录执行时）。
 
 gawk 上的实测聚合结果（30 万次分配）：
 

@@ -27,6 +27,9 @@
 - qmd 可以用环境变量 `QMD_REPORT_DIR` 指定泄漏报告的目录（默认 `/tmp`）。在该目录下无法
   创建报告时，改写到 `/var`，并在 stderr 上提示。`QMD_DUMP_FILE` 仍然用来指定完整路径。
   新增上板测试 `make -C tests test-report-dir`。
+- `qbt_symbolize.py` 的 `--lib` 改为接收目录：多个目录用 `:` 分隔，`~` 会展开，例如
+  `--lib ~/qnx800:~/workspace/qnx/qnx_debug_tool/build`。每个目录及其子目录都按模块的文件名
+  查找 ELF，不再需要逐个模块写 `--lib 名字=路径`。没有找到的模块仍在结果末尾提示。
 
 ### 变更
 

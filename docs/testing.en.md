@@ -22,7 +22,7 @@ tests/
 │   └── qmd_report_dir_test.sh   # qmd: report directory and fallback integration test, 4 cases (requires target)
 ├── qnx_backtrace/
 │   ├── qbt_test.sh       # qbt: backtrace + symbolization integration test, 4 cases (requires target)
-│   ├── test_qbt_symbolize.py   # qbt_symbolize.py unit tests (17)
+│   ├── test_qbt_symbolize.py   # qbt_symbolize.py unit tests (25)
 │   └── testdata/io-sock_backtrace.txt   # Multithreaded capture sample (io-sock, 39 threads)
 └── qnx_ftrace/
     └── test_qnx_ftrace.py      # qnx_ftrace.py unit tests (15)
@@ -54,7 +54,7 @@ requirements; redeploy after the target reboots.
 
 | File | Count | Coverage |
 |------|------|----------|
-| `tests/qnx_backtrace/test_qbt_symbolize.py` | 17 | Symbol lookup in ELF files, leak aggregation, C++ demangling, symbolization flow |
+| `tests/qnx_backtrace/test_qbt_symbolize.py` | 25 | Symbol lookup in ELF files, finding ELF files by module name in directories, leak aggregation, C++ demangling, symbolization flow |
 | `tests/qnx_ftrace/test_qnx_ftrace.py` | 15 | Header parsing, timestamp wraparound, combined-event decoding, name resolution, switch reconstruction, preemption, deduplication, multiple CPUs, report formatting, filtering |
 
 Unit tests use Python's standard-library `unittest`; they can also be run with pytest:

@@ -161,7 +161,8 @@ ssh root@<target-ip> "/tmp/qbt -p <process-name> -c" | python3 qnx_backtrace/qbt
 
 `<process-name>` is a process-name placeholder. `qbt_symbolize.py` locates ELF files with
 symbols in the SDK by module name and BuildID. For your own executables and shared
-libraries outside the SDK, use `--lib NAME=ELF_PATH` (name = ELF path). The target ELF
+libraries outside the SDK, use `--lib DIR:DIR` to name the directories that hold them (searched
+with their subdirectories by module file name). The target ELF
 may be stripped; provide the same ELF from before stripping. Capturing pauses the
 process for about 0.2 s, with or without `-c`.
 

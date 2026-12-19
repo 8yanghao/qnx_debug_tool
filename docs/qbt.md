@@ -23,7 +23,7 @@ target                                            host
 │  目标进程                        │    │  qbt_symbolize.py                     │
 │                                  │    │                                       │
 │  qbt -p <pid|name> [-c] [-f]     │    │  ① 解析 "# map" 行                    │
-│   ├─ /proc/<pid>/ctl             │    │     按模块名找 ELF (--lib/--dir/SDK)   │
+│   ├─ /proc/<pid>/ctl             │    │     按模块名找 ELF (--lib/SDK)   │
 │   │   DCMD_PROC_MAPDEBUG_BASE    │    │     校验 BuildID                      │
 │   │   DCMD_PROC_THREADCTL        │    │  ② 解析栈帧行                        │
 │   │   DCMD_PROC_TIDSTATUS        │    │     target 已命名的帧 → 原样保留      │
@@ -67,7 +67,7 @@ target                                            host
 | 类 / 函数 | 作用 |
 |-----------|------|
 | `ElfInfo` | 解析 ELF64：BuildID 和符号表（`symtab`，找不到再用 `dynsym`），`lookup(地址)` 返回 `函数名, 函数内偏移` |
-| `ModuleResolver` | 按模块 basename 找 ELF：`--lib` → `--dir` → SDK 的 `target/qnx/<arch>/{lib,usr/lib,bin,sbin,usr/bin,usr/sbin,lib/dll,usr/libexec}` → 当前目录；BuildID 一致的优先 |
+| `ModuleResolver` | 按模块 basename 找 ELF：`--lib` 给出的目录（含子目录）→ SDK 的 `target/qnx/<arch>/{lib,usr/lib,bin,sbin,usr/bin,usr/sbin,lib/dll,usr/libexec}` → 当前目录；BuildID 一致的优先 |
 | `Demangler` / `demangle_frame` | 调 host 上的 `c++filt` 还原 C++ 名字，按名字缓存 |
 | `LeakAggregator` | `--leaks`：把 qmd 的泄漏记录按分配点合并次数和字节数 |
 | `symbolize` | 主流程：逐行识别 `# map`、栈帧、`--- leak` 行 |
@@ -207,8 +207,8 @@ python3 qnx_backtrace/qbt_symbolize.py bt.txt
 
 ```
 python3 qnx_backtrace/qbt_symbolize.py [选项] [文件|-]    # Read stdin when no filename is supplied
-  --lib NAME=PATH   手动指定模块的 ELF，可重复，优先级最高
-  --dir DIR         额外的 ELF 搜索目录，可重复
+  --lib DIR:DIR     存放 ELF 的目录，可重复；多个目录用 : 分隔，~ 会展开。
+                    每个目录及其子目录都按模块的文件名查找
   --sdk DIR         SDP 根目录（默认 $QNX_HOME）
   --arch ARCH       架构目录名（默认 aarch64le）
   --re-resolve      对 -f 已在 target 上命名的帧也用 host 的 ELF 重新解析
@@ -228,7 +228,7 @@ python3 qnx_backtrace/qbt_symbolize.py [选项] [文件|-]    # Read stdin when 
 
 ```
 ---- qbt_symbolize 提示 ----
-  ELF 未找到: /data/var/tmp/qbt_test/qmd_test_cxx (no-elf) — 可用 --lib qmd_test_cxx=/path/to/elf 或 --dir 指定
+  ELF 未找到: /data/var/tmp/qbt_test/qmd_test_cxx (no-elf) — 可用 --lib 目录[:目录...] 指定存放它 (文件名 qmd_test_cxx) 的目录
   5 帧已由 target 端解析, 跳过 (--re-resolve 可强制重解析)
 ```
 
@@ -249,15 +249,27 @@ main
 |------|------|
 | target 上自带的系统进程和库（io-sock、libc.so 等） | 直接用 `qbt_symbolize.py bt.txt`。脚本按模块名和 BuildID 在 SDK 的 `target/qnx/aarch64le/` 下自动找到带符号的 ELF |
 | 自己的程序，target 上有符号 | `qbt -p <pid> -c -f`，在 target 上直接看到函数名 |
-| 自己的程序，target 上没有符号 | `qbt -p <pid> -c`，在 host 上用 `--lib 名字=带符号的ELF` 解析 |
-| 自己的程序在 target 上被 strip 了 | 同上。`qbt -f` 会打印 `[?+0x0]`，用 strip 之前的 ELF 做 `--lib` 即可解析 |
-| 自己的程序加载了自己的 so | 每个模块给一个 `--lib`，或者把所有 ELF 放在一个目录里用 `--dir` |
+| 自己的程序，target 上没有符号 | `qbt -p <pid> -c`，在 host 上用 `--lib 目录:目录` 给出程序所在的目录，脚本按模块的文件名找到 ELF 后解析 |
+| 自己的程序在 target 上被 strip 了 | 同上。`qbt -f` 会打印 `[?+0x0]`，给出 strip 之前那份 ELF 所在的目录即可解析 |
+| 自己的程序加载了自己的 so | 用 `--lib 目录:目录` 给出存放这些 ELF 的目录 |
 
-`--lib` 的名字是模块的 basename，要和 `# map` 行里的文件名一致，例如：
+`--lib` 接收若干个目录，多个目录用 `:` 分隔，`~` 会展开。脚本在每个目录及其子目录里按
+模块的文件名查找 ELF（文件名和 `# map` 行里的一致），不需要逐个模块指定：
 
 ```bash
-python3 qnx_backtrace/qbt_symbolize.py --lib myapp=/build/myapp --lib libmine.so=/build/libmine.so bt.txt
+python3 qnx_backtrace/qbt_symbolize.py --lib "~/qnx800:~/workspace/qnx/qnx_debug_tool/build" bt.txt
 ```
+
+在目录里直接找到的文件优先于子目录里的同名文件；SDK 这类目录下有多个架构的同名库时，
+优先用 `--arch` 对应的架构目录下的文件，其余候选按 BuildID 校验。没有找到 ELF 的模块
+在结果末尾列出：
+
+```text
+---- qbt_symbolize 提示 ----
+  ELF 未找到: /data/var/tmp/libmine.so (no-elf) — 可用 --lib 目录[:目录...] 指定存放它 (文件名 libmine.so) 的目录
+```
+
+只影响这一个模块的帧（显示为 `[no elf]`），其余模块照常解析。
 
 `qbt -f` 和 `--lib` 可以一起用：target 上有符号的模块直接显示函数名，没有的
 （`[?+0x0]`）由 host 上的 ELF 补上。
@@ -272,7 +284,7 @@ python3 qnx_backtrace/qbt_symbolize.py --lib myapp=/build/myapp --lib libmine.so
 | `qbt: -c cannot apply to self` | `-p` 指向的是 qbt 自己这个进程，不能冻结自己 |
 | `qbt: warning: some threads not stopped within 200ms, backtrace may be inconsistent` | 冻结 200 ms 后仍有线程没停下，这次的回溯可能不一致，可以重抓一次 |
 | `(no backtrace: <错误>)` | 这个线程回溯失败，括号里是错误原因 |
-| `ELF 未找到: ...` | host 上没有这个模块的 ELF，用 `--lib` 或 `--dir` 指定 |
+| `ELF 未找到: ...` | host 上没有找到这个模块的 ELF，用 `--lib` 给出它所在的目录 |
 | `BUILDID 不匹配` | 采集时运行的程序和 host 上的 ELF 不是同一次编译的，用对应版本的 ELF 重新解析 |
 | 栈在最内层一两个帧就断了 | 被回溯的代码编译时加了 `-fomit-frame-pointer`，调试用的构建不要加 |
 
@@ -283,7 +295,7 @@ python3 qnx_backtrace/qbt_symbolize.py --lib myapp=/build/myapp --lib libmine.so
 ## 5. 测试
 
 ```bash
-make test-unit           # qbt_symbolize.py unit tests: 17 cases; no target required
+make test-unit           # qbt_symbolize.py unit tests: 25 cases; no target required
 make -C tests test-qbt   # qbt integration tests: 4 cases on target
 ```
 

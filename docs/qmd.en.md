@@ -332,8 +332,7 @@ C++ symbol names are demangled by default using the host's `c++filt` (`_Z11leak_
 
 ```bash
 python3 qnx_backtrace/qbt_symbolize.py --leaks \
-    --lib your-app=/path/unstripped/your-app \
-    --lib libfoo.so=/path/unstripped/libfoo.so qmd.<pid>.txt
+    --lib "/path/unstripped:~/workspace/qnx/qnx_debug_tool/build" qmd.<pid>.txt
 
 # Or use the SDK's addr2line directly; the offset is the ELF virtual address
 ntoaarch64-addr2line -f -C -e /path/unstripped/libfoo.so 0x620
@@ -344,13 +343,14 @@ Two points to note:
 - The host ELF must be **the output of the same link operation** (the file before stripping, or a copy of it), not a recompiled version, or the addresses will not match. Stripping does not change the BuildID: measurements confirmed identical BuildIDs before and after stripping, and the script's validation passed.
 - `addr2line` can still give exported function names for a stripped ELF (the dynamic symbol table remains), but cannot provide line numbers or resolve static functions.
 
-ELF lookup rules: match by module basename and BuildID in the directories under the SDK's `target/qnx/aarch64le/`. Custom programs are not in the SDK and must be specified manually:
+ELF lookup rules: match by module basename and BuildID in the directories under the SDK's `target/qnx/aarch64le/`. Custom programs are not in the SDK: name the directory that holds them with `--lib` (each
+directory and its subdirectories are searched by module file name):
 
 ```bash
-python3 qnx_backtrace/qbt_symbolize.py --leaks --lib your-app=/path/to/your-app qmd.<pid>.txt
+python3 qnx_backtrace/qbt_symbolize.py --leaks --lib /path/to/your-build-dir qmd.<pid>.txt
 ```
 
-If `libqmd.so` itself is not in the search path, it shows `[no elf]`; this does not affect the results. Add `--dir qmd` to show its function names.
+If `libqmd.so` itself is not in the search path, it shows `[no elf]`; this does not affect the results. Add `--lib build` (when run from the repository root) to show its function names.
 
 Measured aggregation for gawk (300,000 allocations), with headings rendered in English:
 

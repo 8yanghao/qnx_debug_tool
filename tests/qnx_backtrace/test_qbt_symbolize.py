@@ -9,9 +9,12 @@ Uses unittest, so it runs with or without pytest:
 
 import importlib.util
 import io
+import os
 import shutil
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 _SPEC = importlib.util.spec_from_file_location(
     "qbt_symbolize",
@@ -231,6 +234,90 @@ class SymbolizePipelineTest(unittest.TestCase):
         )
         agg.report(out)
         self.assertIn("app!leak_string()+0x28", out.getvalue())
+
+
+class ModuleResolverTest(unittest.TestCase):
+    """Locating ELF files by module name (the files here are empty: only
+    whether and where a module is found is checked)."""
+
+    def setUp(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        self.root = root
+        self.make("sdk/target/qnx/aarch64le/lib/libc.so.6")
+        self.make("sdk/target/qnx/x86_64/lib/libc.so.6")
+        self.make("app/bin/myapp")
+        self.make("app/lib/libmine.so")
+        self.resolver = qbt.ModuleResolver("", "aarch64le", [str(root / "app")])
+
+    def resolver_path(self, arch):
+        return str(self.root / "sdk" / "target" / "qnx" / arch / "lib" / "libc.so.6")
+
+    def make(self, relative):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+        return path
+
+    def test_lib_values_are_split_on_colons_and_expand_the_home_directory(self):
+        with mock.patch.dict(os.environ, {"HOME": "/home/tester"}):
+            dirs = qbt.split_dirs(["~/sdk:~/out", "/opt::~/sdk"])
+        self.assertEqual(dirs, ["/home/tester/sdk", "/home/tester/out", "/opt"])
+
+    def test_module_in_the_search_directory_itself_is_found(self):
+        self.make("app/myapp")
+        self.assertEqual(
+            self.resolver.find(str(self.root / "app"), "myapp"),
+            [str(self.root / "app" / "myapp")],
+        )
+
+    def test_module_in_a_subdirectory_of_the_search_directory_is_found(self):
+        self.assertEqual(
+            self.resolver.find(str(self.root / "app"), "myapp"),
+            [str(self.root / "app" / "bin" / "myapp")],
+        )
+
+    def test_module_in_the_directory_itself_is_preferred_over_subdirectories(self):
+        self.make("app/myapp")
+        self.assertEqual(
+            self.resolver.find(str(self.root / "app"), "myapp"),
+            [str(self.root / "app" / "myapp")],
+        )
+
+    def test_symbol_sidecar_beside_a_nested_file_is_a_candidate(self):
+        sidecar = self.make("app/bin/myapp.sym")
+        sidecar.write_bytes(b"x" * 64)
+        self.assertEqual(
+            self.resolver.find(str(self.root / "app"), "myapp"),
+            [str(self.root / "app" / "bin" / "myapp"), str(sidecar)],
+        )
+
+    def test_files_of_the_target_architecture_come_before_other_architectures(self):
+        self.resolver = qbt.ModuleResolver("", "x86_64", [str(self.root / "sdk")])
+        found = self.resolver.find(str(self.root / "sdk"), "libc.so.6")
+        self.assertEqual(
+            found[0],
+            str(self.root / "sdk" / "target" / "qnx" / "x86_64" / "lib" / "libc.so.6"),
+        )
+        self.assertEqual(len(found), 2)
+
+    def test_module_that_exists_nowhere_is_not_found(self):
+        resolver = qbt.ModuleResolver("", "aarch64le", [str(self.root / "empty")])
+        self.assertEqual(resolver.find(str(self.root / "empty"), "myapp"), [])
+        self.assertEqual(resolver.resolve("/data/var/tmp/myapp", None)[1], "no-elf")
+
+    def test_search_directories_are_looked_up_before_the_sdk(self):
+        self.make("app/libmine.so")
+        resolver = qbt.ModuleResolver(
+            str(self.root / "sdk"), "aarch64le", [str(self.root / "app")]
+        )
+        resolver._info = (
+            lambda path: path
+        )  # return the path itself instead of parsing it
+        elf, status = resolver.resolve("/lib/libc.so.6", None)
+        self.assertEqual(
+            (elf, status), (self.resolver_path("aarch64le"), "no-buildid-check")
+        )
 
 
 if __name__ == "__main__":

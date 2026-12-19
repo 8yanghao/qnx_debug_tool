@@ -12,12 +12,14 @@ The frame offset equals the link-time ELF vaddr of the PC (pc - reloc), so
 each frame can be looked up in the symtab of the matching ELF file.  Modules
 are located by basename in, in order:
 
-    1. --lib NAME=PATH  explicit mapping (repeatable, highest priority)
-    2. --dir DIR        extra search directory (repeatable)
-    3. QNX SDK target dirs for --arch: <sdk>/target/qnx/<arch>/{lib,usr/lib,
+    1. --lib DIR:DIR    directories holding ELF files (repeatable; "~" is expanded).
+       Each is searched for the module's file name, first in the directory itself,
+       then in all of its subdirectories; among equally named files, those in a
+       directory named after --arch come first
+    2. QNX SDK target dirs for --arch: <sdk>/target/qnx/<arch>/{lib,usr/lib,
        bin,sbin,usr/bin,usr/sbin,lib/dll,usr/libexec}, where <sdk> is --sdk
        (default: $QNX_HOME; skipped when neither is given)
-    4. the current directory
+    3. the current directory
 
 When qbt printed a build ID, a candidate whose build ID matches is preferred
 and mismatches are reported.  ELF files are parsed natively (symtab, or the
@@ -47,8 +49,8 @@ Usage:
 Options:
     --sdk DIR     QNX SDP root (default $QNX_HOME)
     --arch ARCH   target arch, e.g. aarch64le (default aarch64le)
-    --lib NAME=PATH   manual module mapping, e.g. --lib qbt=/build/qbt
-    --dir DIR     add an ELF search directory (repeatable)
+    --lib DIR:DIR  directories holding ELF files (repeatable; searched recursively),
+                   e.g. --lib ~/qnx800:~/workspace/qnx/qnx_debug_tool/build
     --re-resolve  also re-resolve frames qbt -f already named on the target
     --leaks       aggregate qmd leak records by allocation site (qmd dumps)
     --top N       with --leaks: top N sites by bytes (default 20)
@@ -281,11 +283,24 @@ class ElfInfo:
 # ------------------------------------------------------------- module resolver
 
 
+def split_dirs(values: list[str]) -> list[str]:
+    """Directories from --lib values: each value may hold several directories
+    separated by ':'; '~' is expanded and repeats are dropped."""
+    dirs = []
+    for value in values:
+        for part in value.split(":"):
+            path = os.path.expanduser(part)
+            if path and path not in dirs:
+                dirs.append(path)
+    return dirs
+
+
 class ModuleResolver:
-    def __init__(
-        self, sdk: str, arch: str, libs: dict[str, str], dirs: list[str]
-    ) -> None:
-        self.search = list(dirs)
+    def __init__(self, sdk: str, arch: str, dirs: list[str]) -> None:
+        self.arch = arch
+        # From --lib: searched recursively, before the directories below
+        self.dirs = split_dirs(dirs)
+        self.search = []
         if sdk and arch:
             self.search += [
                 os.path.join(sdk, f"target/qnx/{arch}", sub)
@@ -301,9 +316,10 @@ class ModuleResolver:
                 )
             ]
         self.search.append(os.getcwd())
-        self.libs = dict(libs)
         self.cache = {}  # basename -> candidate file list | None
         self._infos: dict[str, ElfInfo | None] = {}  # path -> parsed ElfInfo
+        # --lib directory -> file name -> paths, built by walking the directory once
+        self._indexes: dict[str, dict[str, list[str]]] = {}
 
     def _info(self, path: str) -> ElfInfo | None:
         if path not in self._infos:
@@ -316,19 +332,15 @@ class ModuleResolver:
     def resolve(self, modname: str, buildid: str | None) -> tuple[ElfInfo | None, str]:
         """Return (ElfInfo|None, status_string)."""
         base = os.path.basename(modname)
-        if base in self.libs:
-            candidates = [self.libs[base]]
-        elif base in self.cache:
+        if base in self.cache:
             candidates = self.cache[base] or []
         else:
             found = []
+            for d in self.dirs:
+                found.extend(self.find(d, base))
             for d in self.search:
-                p = os.path.join(d, base)
-                if os.path.isfile(p):
-                    found.append(p)
-                sym = p + ".sym"  # QNX symbol sidecar
-                if os.path.isfile(sym) and os.path.getsize(sym) > os.path.getsize(p):
-                    found.append(sym)
+                if os.path.isfile(os.path.join(d, base)):
+                    found.extend(self._with_sidecar(os.path.join(d, base)))
             self.cache[base] = found or None
             candidates = found
 
@@ -349,10 +361,42 @@ class ModuleResolver:
                 return info, tag
         return None, "parse-failed"
 
+    @staticmethod
+    def _with_sidecar(path: str) -> list[str]:
+        """`path` and, when it is the larger file, the QNX symbol file next to it"""
+        sym = path + ".sym"
+        if os.path.isfile(sym) and os.path.getsize(sym) > os.path.getsize(path):
+            return [path, sym]
+        return [path]
+
+    def find(self, directory: str, base: str) -> list[str]:
+        """Files named `base` that can hold the symbols of a module: in
+        `directory` itself or, when there is none, in the tree below it."""
+        path = os.path.join(directory, base)
+        if os.path.isfile(path):
+            return self._with_sidecar(path)
+        found = []
+        for path in self._indexed(directory).get(base, []):
+            found.extend(self._with_sidecar(path))
+        # Keep the walk order, but put files from the target's architecture first:
+        # an SDK holds the same library name under several architectures
+        arch_dir = os.sep + self.arch + os.sep
+        return sorted(found, key=lambda p: arch_dir not in p)
+
+    def _indexed(self, directory: str) -> dict[str, list[str]]:
+        if directory not in self._indexes:
+            index: dict[str, list[str]] = {}
+            for root, subdirs, files in os.walk(directory):
+                subdirs.sort()  # a stable order from one run to the next
+                for name in files:
+                    index.setdefault(name, []).append(os.path.join(root, name))
+            self._indexes[directory] = index
+        return self._indexes[directory]
+
     def elf_for(self, modname):
         base = os.path.basename(modname)
-        p = self.libs.get(base) or self.cache.get(base)
-        return p[0] if isinstance(p, list) and p else p
+        candidates = self.cache.get(base)
+        return candidates[0] if candidates else None
 
 
 # ------------------------------------------------------------------- pipeline
@@ -579,7 +623,7 @@ def _summary(
         base = os.path.basename(mod)
         warns.append(
             f"  ELF 未找到: {mod} ({status}) — "
-            f"可用 --lib {base}=/path/to/elf 或 --dir 指定"
+            f"可用 --lib 目录[:目录...] 指定存放它 (文件名 {base}) 的目录"
         )
     for mod, path in sorted(mismatch_names.items()):
         warns.append(
@@ -631,15 +675,10 @@ def main():
         "--lib",
         action="append",
         default=[],
-        metavar="NAME=PATH",
-        help="explicit ELF for module basename, repeatable",
-    )
-    ap.add_argument(
-        "--dir",
-        action="append",
-        default=[],
-        metavar="DIR",
-        help="extra ELF search directory, repeatable",
+        metavar="DIR[:DIR...]",
+        help="directories to search for ELF files by module file name, including "
+        "their subdirectories; several may be separated by ':' and '~' is "
+        "expanded (repeatable)",
     )
     ap.add_argument(
         "--re-resolve",
@@ -678,14 +717,14 @@ def main():
     )
     args = ap.parse_args()
 
-    libs = {}
-    for spec in args.lib:
-        if "=" not in spec:
-            ap.error(f"--lib expects NAME=PATH, got {spec!r}")
-        k, v = spec.split("=", 1)
-        libs[k] = v
+    for value in args.lib:
+        if "=" in value:
+            ap.error(
+                f"--lib takes directories, not NAME=PATH (got {value!r}); "
+                "name the directory that holds the ELF file"
+            )
 
-    resolver = ModuleResolver(args.sdk, args.arch, libs, args.dir)
+    resolver = ModuleResolver(args.sdk, args.arch, args.lib)
     stream = sys.stdin if args.input == "-" else open(args.input)
     demangler = Demangler(enabled=not args.no_demangle)
     if args.leaks:
